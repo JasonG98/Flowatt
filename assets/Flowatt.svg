@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs><linearGradient id="plate" x2="1" y2="1"><stop stop-color="#217F87"/><stop offset="1" stop-color="#123F51"/></linearGradient></defs>
+  <rect x="52" y="52" width="920" height="920" rx="210" fill="url(#plate)"/>
+  <path d="M208 539h161l92-205 99 353 83-201h173" fill="none" stroke="#F1F8F6" stroke-width="66" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
