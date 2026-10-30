@@ -17,7 +17,7 @@
 
 1. **菜单栏显示自适应刷新**：面板打开或 App 激活时 **1 s**，其余空闲时 **2 s**；网速采样仍默认 1 s、功率采样仍默认 2 s，不新增定时器、复用现有采样循环。该决定偏离需求 N-1 原文"默认每秒刷新"，已获用户批准，需同步需求文档与 README/验收记录。
 2. **D 渲染**：状态项图像预栅格化为 `NSBitmapImageRep`；网络项圆点烘焙进图像并移除 `NetworkActivityView` 子视图；功率项缓存 SF Symbol 与文本属性；外观变化时重建图像。保持尺寸/文案契约：网络 62×22、item 70 pt、双行右对齐；功率 39/42/46 宽、`99+W`、风扇替换闪电；A1 呈现值门控继续生效。
-3. **AppKit 重写设置窗口与网络/功率面板**（含关于页与风扇三步指引），最终移除 App 的 SwiftUI 依赖；目标：使用后 footprint **24–28 MB**、包体 **≈1.9–2.1 MiB**、启动不退化。窗口/面板继续使用系统材质（`NSGlassEffectView`/`NSVisualEffectView` 等，以 macOS 27 SDK 为准），图表用 `NSView`/Core Graphics 绘制。
+3. **AppKit 重写设置窗口与网络/功率面板**（含关于页与风扇三步指引），最终移除 App 的 SwiftUI 依赖；目标：使用后 footprint 先实现 **≤31 MB（B1 设置窗）/≈29–30 MB（B2 后）**；**24–28 MB 为需额外内容优化的 aspirational 目标**（AppKit 设置窗完整原型实测关闭后 30.5–31.2 MB，窗口/控件/字体/运行时元数据约 10 MB 是原生设置窗固有成本）。包体目标 **≈1.9–2.1 MiB**、启动不退化。窗口/面板继续使用系统材质（`NSGlassEffectView`/`NSVisualEffectView` 等，以 macOS 27 SDK 为准），图表用 `NSView`/Core Graphics 绘制。
 4. 分阶段实施，中间态允许两套 UI 并存但必须能分别验证：
    - Phase A：自适应刷新 + D 渲染（本轮实施并验证）。
    - Phase B1：设置窗口/关于/风扇指引迁到 AppKit，功能与外观对齐，测内存；移除对应 SwiftUI 视图。
