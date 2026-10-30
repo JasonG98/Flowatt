@@ -1,0 +1,293 @@
+# ./script/check.sh --disable-sandbox (final after verifier fixes and all doc updates)
+# generated: 2026-10-30 10:52:13 +0800
+Config/Info.plist: OK
+Config/io.flowatt.helper.plist: OK
+Signing selection checks passed (11 cases; fixture identities only).
+警告：以下未跟踪文件不受空白检查覆盖：
+App/Support/AppKitSupport.swift
+Tests/FlowattPlatformTests/BatterySourceTests.swift
+Tests/FlowattPlatformTests/FanSMCHardwareTests.swift
+docs/evidence/2026-10-30/check-sh.txt
+docs/evidence/2026-10-30/git-diff-numstat.txt
+docs/evidence/2026-10-30/git-diff-stat-all.txt
+docs/evidence/2026-10-30/git-diff-stat.txt
+docs/evidence/2026-10-30/git-log-oneline.txt
+docs/evidence/2026-10-30/git-status.txt
+docs/evidence/2026-10-30/half-up-and-n2-verification.txt
+docs/evidence/2026-10-30/release-build.txt
+docs/evidence/2026-10-30/source-size-and-tests.txt
+docs/evidence/2026-10-30/swift-format-lint-negative-test.txt
+docs/evidence/2026-10-30/swift-format-lint-strict.txt
+"docs/\347\256\200\345\214\226\350\256\260\345\275\225-2026-10-30.md"
+warning: /Users/halo/Library/org.swift.swiftpm/configuration is not accessible or not writable, disabling user-level cache features.
+warning: /Users/halo/Library/org.swift.swiftpm/security is not accessible or not writable, disabling user-level cache features.
+warning: /Users/halo/Library/Caches/org.swift.swiftpm is not accessible or not writable, disabling user-level cache features.
+warning: 'flowatt': failed storing manifest for 'flowatt' in cache: attempt to write a readonly database
+Building for debugging...
+[Computing dependencies]
+[5 / 43]
+[8 / 45] FlowattC
+[17 / 53] FlowattC
+[19 / 51] FlowattCore
+[23 / 49] FlowattPlatform
+[33 / 59] FlowattPlatform
+[39 / 60] Flowatt-product
+[39 / 60] FlowattHelper-product
+[45 / 62] flowatt-probe-product
+[47 / 62] FlowattPlatformTests-product
+[55 / 86] Flowatt
+[56 / 86] FlowattHelper-product
+[62 / 87] Flowatt-product
+[64 / 88] FlowattHelper-product
+[66 / 88] FlowattPlatformTests-product
+[69 / 88] Flowatt-product
+[77 / 93] FlowattPlatformTests-product
+[80 / 95] Flowatt
+[83 / 95] Flowatt-product
+[85 / 95] FlowattPlatformTests-product
+[86 / 95] Flowatt
+[86 / 95] Flowatt-product
+[88 / 97] Flowatt
+[90 / 95] FlowattAppTests-product
+[99 / 104] FlowattAppTests-product
+[101 / 104] FlowattAppTests-product
+[103 / 107] FlowattAppTests-product
+Build complete! (5.90秒)
+Test Suite 'All tests' started at 2026-10-30 10:52:21.058.
+Test Suite 'All tests' passed at 2026-10-30 10:52:21.059.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds
+Test Suite 'All tests' started at 2026-10-30 10:52:21.150.
+Test Suite 'All tests' passed at 2026-10-30 10:52:21.151.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds
+Test Suite 'All tests' started at 2026-10-30 10:52:21.303.
+Test Suite 'All tests' passed at 2026-10-30 10:52:21.304.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds
+◇ Test run started.
+↳ Testing Library Version: 2084
+↳ Target Platform: arm64e-apple-macos14.0
+◇ Test writesRequireAnAuthorizedHelperButReadsDoNot() started.
+◇ Test restoreClearsAReadableFtstAndConfirmsTheReadback() started.
+◇ Test healthPrefersRawCapacityInsideBatteryData() started.
+◇ Test healthIsUnavailableWithoutPositiveCapacities() started.
+◇ Test modeReadFailureDoesNotFallBackToTheLegacyKey() started.
+◇ Test healthFallsBackToNominalCapacityWhenRawIsMissing() started.
+◇ Test restoreReportsReadbackMismatch() started.
+◇ Test attemptMaximumKeepsWriteErrorAndAttemptsTheFtstUnlockOnce() started.
+◇ Test zeroFansRestoresAndCannotAttemptMaximum() started.
+◇ Test attemptMaximumWritesEachFansOwnMaximumThenVerifies() started.
+◇ Test closedPanelStillReadsBatteryWhenNeededForFallback() started.
+◇ Test restoreSkipsAbsentFtstAndWritesAutomaticMode() started.
+◇ Test batteryUnsignedCurrentIsDecodedAsSigned() started.
+◇ Test healthClampsCapacityAboveDesignCapacity() started.
+◇ Test absentModeFallsBackToTheLegacyKey() started.
+◇ Test closedPanelOnlyReadsStatusBarPowerWhenDirectSensorExists() started.
+◇ Test decodesSMCFloatAndSignedFixedPointWithoutAlignmentAssumptions() started.
+◇ Test verifyMaximumDetectsModeAndTargetDrift() started.
+◇ Test fansIgnoreAnOutOfRangeModeInsteadOfTrapping() started.
+◇ Test smcKeyErrorKeepsThePreviousMessagesAndDetectsMissingKeys() started.
+◇ Test healthPrefersTopLevelRawCapacityOverBatteryData() started.
+◇ Test partialFanFailureStillRestoresTheRemainingFans() started.
+◇ Test batteryHealthUsesRawCapacityRatherThanPercentCapacity() started.
+◇ Test restoreCountsAnFtstReadFailureAsUnconfirmed() started.
+◇ Test restoreReportsAnFtstWriteFailure() started.
+✔ Test healthIsUnavailableWithoutPositiveCapacities() passed after 0.001 seconds.
+✔ Test healthPrefersRawCapacityInsideBatteryData() passed after 0.001 seconds.
+✔ Test healthFallsBackToNominalCapacityWhenRawIsMissing() passed after 0.001 seconds.
+✔ Test attemptMaximumWritesEachFansOwnMaximumThenVerifies() passed after 0.001 seconds.
+✔ Test healthClampsCapacityAboveDesignCapacity() passed after 0.001 seconds.
+✔ Test closedPanelStillReadsBatteryWhenNeededForFallback() passed after 0.001 seconds.
+✔ Test absentModeFallsBackToTheLegacyKey() passed after 0.001 seconds.
+✔ Test restoreClearsAReadableFtstAndConfirmsTheReadback() passed after 0.001 seconds.
+✔ Test batteryUnsignedCurrentIsDecodedAsSigned() passed after 0.001 seconds.
+✔ Test decodesSMCFloatAndSignedFixedPointWithoutAlignmentAssumptions() passed after 0.001 seconds.
+✔ Test restoreReportsReadbackMismatch() passed after 0.001 seconds.
+✔ Test closedPanelOnlyReadsStatusBarPowerWhenDirectSensorExists() passed after 0.001 seconds.
+✔ Test attemptMaximumKeepsWriteErrorAndAttemptsTheFtstUnlockOnce() passed after 0.001 seconds.
+✔ Test zeroFansRestoresAndCannotAttemptMaximum() passed after 0.001 seconds.
+✔ Test healthPrefersTopLevelRawCapacityOverBatteryData() passed after 0.001 seconds.
+✔ Test restoreSkipsAbsentFtstAndWritesAutomaticMode() passed after 0.001 seconds.
+✔ Test fansIgnoreAnOutOfRangeModeInsteadOfTrapping() passed after 0.001 seconds.
+✔ Test smcKeyErrorKeepsThePreviousMessagesAndDetectsMissingKeys() passed after 0.001 seconds.
+✔ Test verifyMaximumDetectsModeAndTargetDrift() passed after 0.001 seconds.
+✔ Test modeReadFailureDoesNotFallBackToTheLegacyKey() passed after 0.001 seconds.
+✔ Test writesRequireAnAuthorizedHelperButReadsDoNot() passed after 0.001 seconds.
+✔ Test partialFanFailureStillRestoresTheRemainingFans() passed after 0.001 seconds.
+✔ Test restoreReportsAnFtstWriteFailure() passed after 0.001 seconds.
+✔ Test batteryHealthUsesRawCapacityRatherThanPercentCapacity() passed after 0.001 seconds.
+✔ Test restoreCountsAnFtstReadFailureAsUnconfirmed() passed after 0.001 seconds.
+✔ Test run with 25 tests in 0 suites passed after 0.001 seconds.
+◇ Test run started.
+↳ Testing Library Version: 2084
+↳ Target Platform: arm64e-apple-macos14.0
+◇ Test detailFormattingRoundsDecimallyHalfUp() started.
+◇ Test revokedConnectionCannotEnableEvenWithDelayedRPC() started.
+◇ Test unknownOrInvalidPowerIsNeverZero() started.
+◇ Test powerUsesDirectMeasurementThenCorrectSignedFallback() started.
+◇ Test partialEnableFailureAlwaysRollsBack() started.
+◇ Test renewalDoesNotExtendUserDeadline() started.
+◇ Test disappearingAndDownInterfacesEstablishNewBaseline() started.
+◇ Test detailFormatsCapAtTheLargestUnitAndTreatInvalidInputAsZero() started.
+◇ Test ratesUseElapsedTimeAndIndependentInterfaces() started.
+◇ Test slowFansTriggerHardwareRestrictionRecovery() started.
+◇ Test renewalAfterHardwareFailureCannotRestartFans() started.
+◇ Test restoreFailureStaysVisibleAndRetriesAfterLease() started.
+◇ Test wrapOnlyAppliesNear32BitBoundary() started.
+◇ Test unitFormattingIsDecimalAndFinite() started.
+◇ Test disconnectOwnershipAndExplicitRestore() started.
+◇ Test renewalAfterWatchdogRecoveryCannotRestartFans() started.
+◇ Test lateRenewalCannotReviveAnExpiredLease() started.
+◇ Test sleepResetAndCounterRollbackDoNotSpike() started.
+◇ Test ringKeepsChronologicalTailAtFixedCapacity() started.
+◇ Test statusRateHandlesBitsAndInvalidInputsWithoutGrowing() started.
+◇ Test leaseExpiryRestoresWithoutClient() started.
+◇ Test invalidLeaseCannotTouchHardware() started.
+◇ Test detailFormatsRescaleAfterRoundingInsteadOfGrowingAFourthDigit() started.
+◇ Test aSecondConnectionCannotExtendTheOwnersLease() started.
+◇ Test statusRateKeepsThreeDigitsAcrossRoundingBoundaries() started.
+✔ Test revokedConnectionCannotEnableEvenWithDelayedRPC() passed after 0.001 seconds.
+✔ Test powerUsesDirectMeasurementThenCorrectSignedFallback() passed after 0.001 seconds.
+✔ Test unknownOrInvalidPowerIsNeverZero() passed after 0.001 seconds.
+✔ Test partialEnableFailureAlwaysRollsBack() passed after 0.001 seconds.
+✔ Test slowFansTriggerHardwareRestrictionRecovery() passed after 0.001 seconds.
+✔ Test disconnectOwnershipAndExplicitRestore() passed after 0.001 seconds.
+✔ Test wrapOnlyAppliesNear32BitBoundary() passed after 0.001 seconds.
+✔ Test renewalAfterHardwareFailureCannotRestartFans() passed after 0.001 seconds.
+✔ Test disappearingAndDownInterfacesEstablishNewBaseline() passed after 0.001 seconds.
+✔ Test ratesUseElapsedTimeAndIndependentInterfaces() passed after 0.001 seconds.
+✔ Test detailFormattingRoundsDecimallyHalfUp() passed after 0.001 seconds.
+✔ Test unitFormattingIsDecimalAndFinite() passed after 0.001 seconds.
+✔ Test sleepResetAndCounterRollbackDoNotSpike() passed after 0.001 seconds.
+✔ Test lateRenewalCannotReviveAnExpiredLease() passed after 0.001 seconds.
+✔ Test statusRateHandlesBitsAndInvalidInputsWithoutGrowing() passed after 0.001 seconds.
+✔ Test leaseExpiryRestoresWithoutClient() passed after 0.001 seconds.
+✔ Test aSecondConnectionCannotExtendTheOwnersLease() passed after 0.001 seconds.
+✔ Test detailFormatsCapAtTheLargestUnitAndTreatInvalidInputAsZero() passed after 0.001 seconds.
+✔ Test renewalAfterWatchdogRecoveryCannotRestartFans() passed after 0.001 seconds.
+✔ Test statusRateKeepsThreeDigitsAcrossRoundingBoundaries() passed after 0.001 seconds.
+✔ Test detailFormatsRescaleAfterRoundingInsteadOfGrowingAFourthDigit() passed after 0.001 seconds.
+✔ Test invalidLeaseCannotTouchHardware() passed after 0.001 seconds.
+✔ Test renewalDoesNotExtendUserDeadline() passed after 0.001 seconds.
+✔ Test ringKeepsChronologicalTailAtFixedCapacity() passed after 0.001 seconds.
+✔ Test restoreFailureStaysVisibleAndRetriesAfterLease() passed after 0.004 seconds.
+✔ Test run with 25 tests in 0 suites passed after 0.005 seconds.
+◇ Test run started.
+↳ Testing Library Version: 2084
+↳ Target Platform: arm64e-apple-macos14.0
+◇ Test pendingApprovalContinuesThroughBackgroundStatusApply() started.
+◇ Test powerImageIsPrerasterizedTemplateWithWidthContract() started.
+◇ Test presentationGateWritesTheFirstValueAndEveryChangeExactlyOnce() started.
+◇ Test approvalContinuesOnlyExplicitPendingRequest() started.
+◇ Test powerItemWidthsStayStableAcrossDigitChangesAndForcedMode() started.
+◇ Test chartCoordinatesClampOutOfRangeValues() started.
+◇ Test startupRestoreBlocksEnablingUntilConfirmed() started.
+◇ Test powerImageDrawsIconAndTextIntoTheBitmap() started.
+◇ Test networkImageIsPrerasterizedNonTemplateWithContractSize() started.
+◇ Test defaultRejectionMessageFallsBackToAnActionableError() started.
+◇ Test networkInactiveDotsAreDimmedAndContrastCanRaiseThem() started.
+◇ Test loginReflectsRegistrationAndExternalChanges() started.
+◇ Test powerPresentationImageStillDrivesItemLength() started.
+◇ Test transitioningIntoActiveStateRefreshesImmediately() started.
+◇ Test revokedRegistrationFallsBackAndAllowsReauthorization() started.
+◇ Test panelWidthMatchesTheSwiftUIBaseline() started.
+◇ Test chartPeakOnlyCountsPointsInsideTheWindow() started.
+◇ Test unreachableHelperKeepsTheUnconfirmedRestoreVisible() started.
+◇ Test revokedRegistrationStillConfirmsWhenTheHelperIsReachable() started.
+◇ Test powerPresentationSeparatesImageValueFromPreciseText() started.
+◇ Test rejectedMaximumRequestSurfacesTheHelperMessage() started.
+◇ Test latePreSleepReadCannotReplaceNewDetails() started.
+◇ Test networkImageAndItemWidthStayAtCurrentContract() started.
+◇ Test fanGaugeFractionHandlesMissingOrZeroMaximum() started.
+◇ Test networkPresentationIsEqualWhileNothingChanges() started.
+◇ Test networkPresentationChangesWithUnitsAndErrorState() started.
+◇ Test panelBackdropFollowsAccessibilityFallbacks() started.
+◇ Test networkContentGateIncludesActivityAppearanceAndContrast() started.
+◇ Test batteryRingFractionClampsToUnitRange() started.
+◇ Test failedRestoreStaysUnconfirmedUntilHelperRecovers() started.
+◇ Test failedRemovalOfAnIdleHelperDoesNotClaimForcedFans() started.
+◇ Test expiredApprovalCannotEnableLater() started.
+◇ Test chartCoordinatesAnchorNewestPointToTheRightEdge() started.
+◇ Test shouldRefreshRespectsAdaptiveInterval() started.
+◇ Test loginItemAppliesRawStatusFromBackgroundReads() started.
+◇ Test activeContextUsesOneSecondInterval() started.
+◇ Test immediateCancellationDoesNotSendQueuedMaximumRequest() started.
+◇ Test quittingClearsPendingIntentAndRelaunchNeverEnables() started.
+◇ Test alreadyApprovedRegistrationStartsWithoutAnotherClick() started.
+◇ Test powerPresentationHandlesMissingAndOutOfRangeValues() started.
+◇ Test openingAndSamplingShareOneDetailRead() started.
+◇ Test networkActivityDotsAreBakedAtContractPositions() started.
+◇ Test backgroundIdleUsesTwoSecondInterval() started.
+◇ Test settingsSectionOrderTitlesAndSymbols() started.
+◇ Test cadenceIsIdleUnlessAuthorizationOrForcedStateNeedsAttention() started.
+◇ Test cancellingApprovalDoesNotEnableLater() started.
+◇ Test networkTextColorFollowsMenuBarAppearance() started.
+◇ Test backgroundStatusApplyKeepsPendingUntilStillPending() started.
+◇ Test powerSymbolsAndWidthsAreCached() started.
+◇ Test missingSensorsKeepHardwareLayoutWithoutStaleReadings() started.
+◇ Test loginPendingAndFailureKeepActualSystemState() started.
+◇ Test monitoringBuildNeverRegistersOrWritesFans() started.
+◇ Test networkAppearanceDetectionMatchesMenuBarAqua() started.
+◇ Test lateMaximumReplyCannotOverwriteRestore() started.
+◇ Test networkActivityUsesRawRatesAndErrorState() started.
+◇ Test fanControlStatusTextBranches() started.
+◇ Test chartCoordinatesOfAnEmptySeriesAreEmpty() started.
+◇ Test chartScaleHasAReadableFloor() started.
+✔ Test presentationGateWritesTheFirstValueAndEveryChangeExactlyOnce() passed after 0.001 seconds.
+✔ Test powerItemWidthsStayStableAcrossDigitChangesAndForcedMode() passed after 0.058 seconds.
+✔ Test chartCoordinatesClampOutOfRangeValues() passed after 0.058 seconds.
+✔ Test networkImageIsPrerasterizedNonTemplateWithContractSize() passed after 0.061 seconds.
+✔ Test networkInactiveDotsAreDimmedAndContrastCanRaiseThem() passed after 0.066 seconds.
+✔ Test powerPresentationImageStillDrivesItemLength() passed after 0.066 seconds.
+✔ Test transitioningIntoActiveStateRefreshesImmediately() passed after 0.066 seconds.
+✔ Test panelWidthMatchesTheSwiftUIBaseline() passed after 0.066 seconds.
+✔ Test chartPeakOnlyCountsPointsInsideTheWindow() passed after 0.066 seconds.
+✔ Test fanGaugeFractionHandlesMissingOrZeroMaximum() passed after 0.066 seconds.
+✔ Test networkPresentationIsEqualWhileNothingChanges() passed after 0.066 seconds.
+✔ Test panelBackdropFollowsAccessibilityFallbacks() passed after 0.066 seconds.
+✔ Test networkContentGateIncludesActivityAppearanceAndContrast() passed after 0.066 seconds.
+✔ Test batteryRingFractionClampsToUnitRange() passed after 0.066 seconds.
+✔ Test loginReflectsRegistrationAndExternalChanges() passed after 0.066 seconds.
+✔ Test networkImageAndItemWidthStayAtCurrentContract() passed after 0.067 seconds.
+✔ Test shouldRefreshRespectsAdaptiveInterval() passed after 0.066 seconds.
+✔ Test activeContextUsesOneSecondInterval() passed after 0.066 seconds.
+✔ Test loginItemAppliesRawStatusFromBackgroundReads() passed after 0.066 seconds.
+✔ Test powerImageIsPrerasterizedTemplateWithWidthContract() passed after 0.067 seconds.
+✔ Test quittingClearsPendingIntentAndRelaunchNeverEnables() passed after 0.067 seconds.
+✔ Test networkActivityDotsAreBakedAtContractPositions() passed after 0.075 seconds.
+✔ Test backgroundIdleUsesTwoSecondInterval() passed after 0.075 seconds.
+✔ Test powerPresentationHandlesMissingAndOutOfRangeValues() passed after 0.075 seconds.
+✔ Test cadenceIsIdleUnlessAuthorizationOrForcedStateNeedsAttention() passed after 0.075 seconds.
+✔ Test cancellingApprovalDoesNotEnableLater() passed after 0.075 seconds.
+✔ Test backgroundStatusApplyKeepsPendingUntilStillPending() passed after 0.075 seconds.
+✔ Test chartCoordinatesAnchorNewestPointToTheRightEdge() passed after 0.075 seconds.
+✔ Test networkTextColorFollowsMenuBarAppearance() passed after 0.096 seconds.
+✔ Test loginPendingAndFailureKeepActualSystemState() passed after 0.097 seconds.
+✔ Test powerSymbolsAndWidthsAreCached() passed after 0.097 seconds.
+✔ Test powerImageDrawsIconAndTextIntoTheBitmap() passed after 0.101 seconds.
+✔ Test networkAppearanceDetectionMatchesMenuBarAqua() passed after 0.102 seconds.
+✔ Test monitoringBuildNeverRegistersOrWritesFans() passed after 0.102 seconds.
+✔ Test chartCoordinatesOfAnEmptySeriesAreEmpty() passed after 0.102 seconds.
+✔ Test chartScaleHasAReadableFloor() passed after 0.102 seconds.
+✔ Test fanControlStatusTextBranches() passed after 0.102 seconds.
+✔ Test networkPresentationChangesWithUnitsAndErrorState() passed after 0.102 seconds.
+✔ Test networkActivityUsesRawRatesAndErrorState() passed after 0.102 seconds.
+✔ Test settingsSectionOrderTitlesAndSymbols() passed after 0.102 seconds.
+✔ Test powerPresentationSeparatesImageValueFromPreciseText() passed after 0.102 seconds.
+✔ Test expiredApprovalCannotEnableLater() passed after 0.102 seconds.
+✔ Test approvalContinuesOnlyExplicitPendingRequest() passed after 0.102 seconds.
+✔ Test pendingApprovalContinuesThroughBackgroundStatusApply() passed after 0.102 seconds.
+✔ Test unreachableHelperKeepsTheUnconfirmedRestoreVisible() passed after 0.102 seconds.
+✔ Test revokedRegistrationStillConfirmsWhenTheHelperIsReachable() passed after 0.102 seconds.
+✔ Test defaultRejectionMessageFallsBackToAnActionableError() passed after 0.103 seconds.
+✔ Test rejectedMaximumRequestSurfacesTheHelperMessage() passed after 0.102 seconds.
+✔ Test failedRestoreStaysUnconfirmedUntilHelperRecovers() passed after 0.102 seconds.
+✔ Test immediateCancellationDoesNotSendQueuedMaximumRequest() passed after 0.102 seconds.
+✔ Test alreadyApprovedRegistrationStartsWithoutAnotherClick() passed after 0.102 seconds.
+✔ Test failedRemovalOfAnIdleHelperDoesNotClaimForcedFans() passed after 0.102 seconds.
+✔ Test missingSensorsKeepHardwareLayoutWithoutStaleReadings() passed after 0.102 seconds.
+✔ Test openingAndSamplingShareOneDetailRead() passed after 0.103 seconds.
+✔ Test latePreSleepReadCannotReplaceNewDetails() passed after 0.103 seconds.
+✔ Test startupRestoreBlocksEnablingUntilConfirmed() passed after 0.104 seconds.
+✔ Test revokedRegistrationFallsBackAndAllowsReauthorization() passed after 0.104 seconds.
+✔ Test lateMaximumReplyCannotOverwriteRestore() passed after 0.106 seconds.
+✔ Test run with 58 tests in 0 suites passed after 0.107 seconds.
+exit=0

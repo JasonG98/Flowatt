@@ -16,7 +16,6 @@ class PanelContentViewController: NSViewController {
   let model: AppModel
   let actions: PanelActions
   var onContentSizeChange: ((NSSize) -> Void)?
-  private(set) var panelRootView: PanelRootView!
   private var lastReportedSize = NSSize.zero
   private var refresher: ObservationRefresher?
   /// Structural content changes (error row, interface rows, fan section) require a layout pass;
@@ -33,7 +32,6 @@ class PanelContentViewController: NSViewController {
 
   override func loadView() {
     let root = PanelRootView()
-    panelRootView = root
     root.installContent(buildContent())
     view = root
   }

@@ -100,13 +100,12 @@ final class OpaqueBackdropView: NSView {
 
 // MARK: - Header / badge
 
-final class StatusBadgeView: NSView {
+final class StatusBadgeView: AppearanceAwareView {
   private let dot = NSView()
   private let label = makeLabel("", font: PanelPalette.text(10, medium: true))
 
   init() {
     super.init(frame: .zero)
-    translatesAutoresizingMaskIntoConstraints = false
     wantsLayer = true
     layer?.cornerRadius = 10
     layer?.cornerCurve = .continuous
@@ -137,16 +136,9 @@ final class StatusBadgeView: NSView {
     }
     invalidateIntrinsicContentSize()
   }
-
-  override func viewDidChangeEffectiveAppearance() {
-    super.viewDidChangeEffectiveAppearance()
-    needsDisplay = true
-  }
 }
 
 final class PanelHeaderView: NSView {
-  private let titleLabel: NSTextField
-  private let subtitleLabel: NSTextField
   private let badge = StatusBadgeView()
   private let iconTile = NSView()
   private let iconView: NSImageView
@@ -154,11 +146,12 @@ final class PanelHeaderView: NSView {
 
   init(title: String, subtitle: String, symbol: String, accent: NSColor) {
     self.accent = accent
-    titleLabel = makeLabel(title, font: PanelPalette.text(14, medium: true))
-    subtitleLabel = makeLabel(subtitle, font: PanelPalette.caption(8), color: .secondaryLabelColor)
     iconView = makeSymbolView(symbol, pointSize: 14, color: accent)
     super.init(frame: .zero)
     translatesAutoresizingMaskIntoConstraints = false
+    let titleLabel = makeLabel(title, font: PanelPalette.text(14, medium: true))
+    let subtitleLabel = makeLabel(
+      subtitle, font: PanelPalette.caption(8), color: .secondaryLabelColor)
     iconTile.translatesAutoresizingMaskIntoConstraints = false
     iconTile.wantsLayer = true
     iconTile.layer?.cornerRadius = 10
@@ -187,15 +180,12 @@ final class PanelHeaderView: NSView {
 
   required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-  func update(title: String? = nil, status: String, available: Bool) {
-    if let title { titleLabel.stringValue = title }
+  func update(status: String, available: Bool) {
     badge.update(text: status, color: available ? accent : .secondaryLabelColor)
   }
 
   private func refreshTileColor() {
-    performWithResolvedColors {
-      iconTile.layer?.backgroundColor = accent.withAlphaComponent(0.1).cgColor
-    }
+    iconTile.applyResolvedLayerColors(background: accent.withAlphaComponent(0.1))
   }
 
   override func viewDidChangeEffectiveAppearance() {
@@ -207,20 +197,18 @@ final class PanelHeaderView: NSView {
 // MARK: - Section heading / divider / card
 
 final class SectionHeadingView: NSView {
-  private let iconView: NSImageView
-  private let titleLabel: NSTextField
   private let detailLabel: NSTextField
 
   init(title: String, symbol: String, detail: String? = nil) {
-    iconView = makeSymbolView(symbol, pointSize: 11, color: .secondaryLabelColor)
-    titleLabel = makeLabel(title, font: PanelPalette.text(12, medium: true))
-    detailLabel = makeLabel(detail ?? "", font: PanelPalette.text(10), color: .secondaryLabelColor)
+    let iconView = makeSymbolView(symbol, pointSize: 11, color: .secondaryLabelColor)
+    detailLabel = makeLabel(
+      detail ?? "", font: PanelPalette.text(10), color: .secondaryLabelColor)
     detailLabel.alignment = .right
     super.init(frame: .zero)
     translatesAutoresizingMaskIntoConstraints = false
     let row = makeHStack(spacing: 6)
     addRow(iconView, to: row)
-    addRow(titleLabel, to: row)
+    addRow(makeLabel(title, font: PanelPalette.text(12, medium: true)), to: row)
     addRow(makeSpacer(), to: row)
     addRow(detailLabel, to: row)
     addSubview(row)
@@ -234,8 +222,7 @@ final class SectionHeadingView: NSView {
 
   required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-  func update(title: String? = nil, detail: String?) {
-    if let title { titleLabel.stringValue = title }
+  func update(detail: String?) {
     if let detail {
       detailLabel.stringValue = detail
       detailLabel.isHidden = false
@@ -245,51 +232,57 @@ final class SectionHeadingView: NSView {
   }
 }
 
-final class PanelDividerView: NSView {
-  init() {
+final class PanelDividerView: AppearanceAwareView {
+  /// `height` is the only height constraint this view installs; callers that need a taller
+  /// divider (vertical column separators) pass it here instead of adding a second one.
+  init(height: CGFloat = 1) {
     super.init(frame: .zero)
-    translatesAutoresizingMaskIntoConstraints = false
     wantsLayer = true
-    heightAnchor.constraint(equalToConstant: 1).isActive = true
-    refreshColor()
+    heightAnchor.constraint(equalToConstant: height).isActive = true
+    applyLayerColors()
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-  private func refreshColor() {
-    performWithResolvedColors { layer?.backgroundColor = NSColor.separatorColor.cgColor }
-  }
-
-  override func viewDidChangeEffectiveAppearance() {
-    super.viewDidChangeEffectiveAppearance()
-    refreshColor()
+  override func applyLayerColors() {
+    applyResolvedLayerColors(background: .separatorColor)
   }
 }
 
-final class InsetCardView: NSView {
-  init(content: NSView) {
+/// 1 pt vertical divider between two side-by-side panel columns.
+func makeDividerColumn(height: CGFloat = 44) -> NSView {
+  let column = makeVStack(spacing: 0)
+  let divider = PanelDividerView(height: height)
+  divider.widthAnchor.constraint(equalToConstant: 1).isActive = true
+  return addRow(divider, to: column)
+}
+
+/// Rounded inner card used by the detail panels: 14 pt radius, 0.5 pt border and the shared
+/// card palette. `contentHost` carries the content with the same padding the cards used before.
+class PanelCardView: AppearanceAwareView {
+  let contentHost = NSView()
+
+  init(insets: NSEdgeInsets) {
     super.init(frame: .zero)
-    translatesAutoresizingMaskIntoConstraints = false
     wantsLayer = true
     layer?.cornerRadius = 14
     layer?.cornerCurve = .continuous
     layer?.borderWidth = 0.5
-    addSubview(content)
-    pinEdges(content, to: self, insets: NSEdgeInsets(top: 10, left: 10, bottom: 10, right: 10))
-    refreshColors()
+    addSubview(contentHost)
+    pinEdges(contentHost, to: self, insets: insets)
+    applyLayerColors()
+  }
+
+  convenience init(content: NSView) {
+    self.init(insets: NSEdgeInsets(top: 10, left: 10, bottom: 10, right: 10))
+    contentHost.addSubview(content)
+    pinEdges(content, to: contentHost)
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-  private func refreshColors() {
-    performWithResolvedColors {
-      layer?.backgroundColor = PanelPalette.cardBackground.cgColor
-      layer?.borderColor = PanelPalette.cardBorder.cgColor
-    }
-  }
-
-  override func viewDidChangeEffectiveAppearance() {
-    super.viewDidChangeEffectiveAppearance()
-    refreshColors()
+  override func applyLayerColors() {
+    applyResolvedLayerColors(
+      background: PanelPalette.cardBackground, border: PanelPalette.cardBorder)
   }
 }

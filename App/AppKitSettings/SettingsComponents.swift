@@ -91,12 +91,12 @@ enum SettingsUI {
   /// A horizontal settings row: label on the left, control on the right, optional tooltip.
   static func row(_ title: String, control: NSView, help: String? = nil) -> NSView {
     let label = rowLabel(title)
-    let stack = NSStackView(views: [label, NSView(), control])
-    stack.orientation = .horizontal
-    stack.alignment = .centerY
+    let stack = makeHStack(spacing: 16)
     stack.distribution = .fill
-    stack.spacing = 16
     stack.edgeInsets = NSEdgeInsets(top: 11, left: 0, bottom: 11, right: 0)
+    addRow(label, to: stack)
+    addRow(NSView(), to: stack)
+    addRow(control, to: stack)
     label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     label.setContentHuggingPriority(.defaultLow, for: .horizontal)
     if let help {
@@ -119,37 +119,25 @@ enum SettingsUI {
   }
 
   static func card(_ content: NSView) -> NSView {
-    let card = CardView()
-    content.translatesAutoresizingMaskIntoConstraints = false
-    card.addSubview(content)
-    NSLayoutConstraint.activate([
-      content.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 14),
-      content.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -14),
-      content.topAnchor.constraint(equalTo: card.topAnchor, constant: 2),
-      content.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -2),
-    ])
+    let card = CardView(frame: .zero)
+    pinEdges(content, to: card, insets: NSEdgeInsets(top: 2, left: 14, bottom: 2, right: 14))
     return card
   }
 
   /// A titled group of rows rendered inside one card.
   static func group(title: String?, rows: [NSView]) -> NSView {
-    let rowsStack = NSStackView(views: rows)
-    rowsStack.orientation = .vertical
-    rowsStack.alignment = .leading
+    let rowsStack = makeVStack(spacing: 0)
     rowsStack.distribution = .fill
-    rowsStack.spacing = 0
+    for row in rows { addRow(row, to: rowsStack) }
     for row in rows where !(row is NSBox) {
       row.widthAnchor.constraint(equalTo: rowsStack.widthAnchor).isActive = true
     }
     let wrapped = card(rowsStack)
-    let stack = NSStackView()
-    stack.orientation = .vertical
-    stack.alignment = .leading
-    stack.spacing = 10
+    let stack = makeVStack(spacing: 10)
     if let title {
-      stack.addArrangedSubview(groupHeader(title))
+      addRow(groupHeader(title), to: stack)
     }
-    stack.addArrangedSubview(wrapped)
+    addRow(wrapped, to: stack)
     wrapped.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
     rowsStack.widthAnchor.constraint(equalTo: wrapped.widthAnchor, constant: -28).isActive = true
     return stack
@@ -182,21 +170,13 @@ final class SettingsPageScaffold {
     document.translatesAutoresizingMaskIntoConstraints = false
     scroll.documentView = document
 
-    column = NSStackView()
-    column.orientation = .vertical
-    column.alignment = .leading
-    column.spacing = 20
-    column.translatesAutoresizingMaskIntoConstraints = false
+    column = makeVStack(spacing: 20)
     document.addSubview(column)
 
-    let headerViews =
-      [SettingsUI.pageTitle(title)] + (subtitle.map { [SettingsUI.subtitle($0)] } ?? [])
-    let header = NSStackView(views: headerViews)
-    header.orientation = .vertical
-    header.alignment = .leading
-    header.spacing = 6
-    column.addArrangedSubview(header)
-    header.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
+    let header = makeVStack(spacing: 6)
+    addRow(SettingsUI.pageTitle(title), to: header)
+    if let subtitle { addRow(SettingsUI.subtitle(subtitle), to: header) }
+    addFill(header, to: column)
 
     // Absorbs any extra vertical space when the viewport is taller than the content, so the
     // title and cards keep their intrinsic heights instead of being stretched by the stack.
@@ -238,28 +218,22 @@ final class FlippedDocumentView: NSView {
 }
 
 /// Card background that follows dark/light appearance, increased contrast and reduce-transparency.
-final class CardView: NSView {
+final class CardView: AppearanceAwareView {
   override var wantsUpdateLayer: Bool { true }
 
   override func updateLayer() {
-    applyColors()
+    applyLayerColors()
   }
 
-  override func viewDidChangeEffectiveAppearance() {
-    super.viewDidChangeEffectiveAppearance()
-    needsDisplay = true
-    applyColors()
-  }
-
-  private func applyColors() {
+  override func applyLayerColors() {
     guard let layer else { return }
+    let alpha: CGFloat = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency ? 1 : 0.55
     layer.cornerRadius = SettingsUI.cardCornerRadius
     layer.cornerCurve = .continuous
     layer.borderWidth = 1
-    layer.borderColor = NSColor.separatorColor.cgColor
-    let fill = NSColor.controlBackgroundColor
-    let alpha: CGFloat = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency ? 1 : 0.55
-    layer.backgroundColor = fill.withAlphaComponent(alpha).cgColor
+    applyResolvedLayerColors(
+      background: NSColor.controlBackgroundColor.withAlphaComponent(alpha),
+      border: NSColor.separatorColor)
   }
 }
 

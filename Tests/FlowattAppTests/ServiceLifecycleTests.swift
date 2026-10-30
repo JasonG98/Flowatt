@@ -37,6 +37,9 @@ import Testing
   var holdMaximum = false
   var holdRestore = false
   var failRestore = false
+  var maximumResult: FanControlStatus?
+  var statusError: (any Error)?
+  var unregisterError: (any Error)?
   var maximumReply: CheckedContinuation<FanControlStatus, any Error>?
   var restoreReply: CheckedContinuation<FanControlStatus, any Error>?
   func register() throws {
@@ -44,6 +47,7 @@ import Testing
     registrationStatus = registrationResult
   }
   func unregister() async throws {
+    if let unregisterError { throw unregisterError }
     _ = try await restore()
     registrationStatus = .notRegistered
   }
@@ -51,6 +55,7 @@ import Testing
   func requestMaximum(duration: Double) async throws -> FanControlStatus {
     maximumRequests.append(duration)
     if holdMaximum { return try await withCheckedThrowingContinuation { maximumReply = $0 } }
+    if let maximumResult { return maximumResult }
     state.phase = .enabling
     return state
   }
@@ -62,7 +67,10 @@ import Testing
     state = FanControlStatus()
     return state
   }
-  func status() async throws -> FanControlStatus { state }
+  func status() async throws -> FanControlStatus {
+    if let statusError { throw statusError }
+    return state
+  }
   func disconnect() {}
 }
 
@@ -248,4 +256,111 @@ import Testing
   await fan.checkRecovery()
   #expect(fan.status.phase == .automatic)
   #expect(fan.error == nil)
+}
+
+// MARK: - Rejection, revoked registration and unconfirmed restore (P2-3/P2-4/P2-5)
+
+@Test @MainActor func rejectedMaximumRequestSurfacesTheHelperMessage() async {
+  let helper = FakeHelper()
+  var rejected = FanControlStatus()
+  rejected.message = "另一个 Flowatt 连接正在控制风扇"
+  helper.maximumResult = rejected
+  let fan = FanControlModel(helper: helper)
+  fan.setEnabled(true, duration: 900)
+  await eventually { fan.error != nil }
+  #expect(fan.error == "另一个 Flowatt 连接正在控制风扇")
+  #expect(fan.status.phase == .automatic)
+  #expect(!fan.isOn)
+}
+
+@Test @MainActor func defaultRejectionMessageFallsBackToAnActionableError() async {
+  let helper = FakeHelper()
+  helper.maximumResult = FanControlStatus()
+  let fan = FanControlModel(helper: helper)
+  fan.setEnabled(true, duration: 900)
+  await eventually { fan.error != nil }
+  #expect(fan.error == "风扇控制请求未被接受，请稍后重试。")
+  #expect(!fan.isOn)
+}
+
+@Test @MainActor func revokedRegistrationFallsBackAndAllowsReauthorization() async {
+  let helper = FakeHelper()
+  var forced = FanControlStatus()
+  forced.phase = .maximum
+  helper.maximumResult = forced
+  let fan = FanControlModel(helper: helper)
+  fan.setEnabled(true, duration: 900)
+  await eventually { fan.status.phase == .maximum }
+  #expect(fan.isOn)
+
+  // The user switches the helper off in System Settings → 登录项与扩展.
+  helper.registrationStatus = .notRegistered
+  fan.refresh()
+  #expect(fan.status.phase == .restoring)
+  #expect(fan.error != nil)
+  #expect(!fan.isOn)
+
+  // The helper is gone, so recovery stays unconfirmed instead of claiming automatic mode.
+  helper.statusError = CocoaError(.fileReadUnknown)
+  await fan.checkRecovery()
+  #expect(fan.status.phase == .restoring)
+  #expect(fan.error != nil)
+
+  // The freed switch can go through registration again; approval starts a fresh request.
+  fan.setEnabled(true, duration: 900)
+  #expect(helper.registrations == 1)
+  #expect(fan.waitingForApproval)
+  helper.registrationStatus = .enabled
+  fan.refresh()
+  await eventually { helper.maximumRequests.count == 2 }
+  #expect(!fan.waitingForApproval)
+  await fan.terminate()
+}
+
+@Test @MainActor func revokedRegistrationStillConfirmsWhenTheHelperIsReachable() async {
+  let helper = FakeHelper()
+  var forced = FanControlStatus()
+  forced.phase = .maximum
+  helper.maximumResult = forced
+  let fan = FanControlModel(helper: helper)
+  fan.setEnabled(true, duration: 900)
+  await eventually { fan.status.phase == .maximum }
+  helper.registrationStatus = .notRegistered
+  fan.refresh()
+  #expect(fan.status.phase == .restoring)
+
+  helper.state = FanControlStatus()
+  await fan.checkRecovery()
+  #expect(fan.status.phase == .automatic)
+  #expect(fan.error == nil)
+  #expect(!fan.isOn)
+  await fan.terminate()
+}
+
+@Test @MainActor func unreachableHelperKeepsTheUnconfirmedRestoreVisible() async {
+  let helper = FakeHelper()
+  helper.failRestore = true
+  let fan = FanControlModel(helper: helper)
+  fan.stop()
+  await eventually { !fan.isBusy }
+  #expect(fan.status.phase == .restoring)
+  let unconfirmed = fan.error
+  #expect(unconfirmed != nil)
+
+  helper.statusError = CocoaError(.fileReadUnknown)
+  await fan.checkRecovery()
+  // A failed confirmation must never claim automatic mode, and the error is not churned.
+  #expect(fan.status.phase == .restoring)
+  #expect(fan.error == unconfirmed)
+}
+
+@Test @MainActor func failedRemovalOfAnIdleHelperDoesNotClaimForcedFans() async {
+  let helper = FakeHelper()
+  helper.unregisterError = CocoaError(.fileWriteUnknown)
+  let fan = FanControlModel(helper: helper)
+  fan.removeHelper()
+  await eventually { !fan.isBusy }
+  #expect(fan.status.phase == .automatic)
+  #expect(fan.error != nil)
+  #expect(!fan.isOn)
 }

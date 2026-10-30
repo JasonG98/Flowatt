@@ -19,11 +19,26 @@ private nonisolated final class ReplyGate: @unchecked Sendable {
   }
 }
 
-/// Reads fan-helper registration status off the main thread. Only the Sendable raw value
-/// crosses back to MainActor; the enum is reconstructed there.
-enum HelperRegistrationProbe {
-  @concurrent nonisolated static func readRawStatus() async -> Int {
+/// Reads SMAppService status off the main thread. Only the Sendable raw value crosses back to
+/// MainActor; the enum is reconstructed there.
+enum ServiceStatusProbe {
+  @concurrent nonisolated static func loginItemRawStatus() async -> Int {
+    SMAppService.mainApp.status.rawValue
+  }
+  @concurrent nonisolated static func helperRawStatus() async -> Int {
     SMAppService.daemon(plistName: FlowattIdentity.daemonPlist).status.rawValue
+  }
+}
+
+extension SMAppService.Status {
+  /// Only known statuses may be applied; an unknown raw value must leave the last known state
+  /// untouched instead of corrupting the switch.
+  init?(knownRawValue: Int) {
+    guard let status = Self(rawValue: knownRawValue) else { return nil }
+    switch status {
+    case .notRegistered, .enabled, .requiresApproval, .notFound: self = status
+    default: return nil
+    }
   }
 }
 

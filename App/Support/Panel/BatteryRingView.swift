@@ -10,7 +10,7 @@ enum PanelBatteryRing {
   }
 }
 
-final class BatteryRingView: NSView {
+final class BatteryRingView: AppearanceAwareView {
   private let valueLabel = makeLabel("—", font: PanelPalette.number(21, strong: true))
   private let captionLabel = makeLabel(
     "电量 %", font: PanelPalette.text(9), color: .secondaryLabelColor)
@@ -72,10 +72,5 @@ final class BatteryRingView: NSView {
       PanelPalette.energy.setStroke()
       arc.stroke()
     }
-  }
-
-  override func viewDidChangeEffectiveAppearance() {
-    super.viewDidChangeEffectiveAppearance()
-    needsDisplay = true
   }
 }

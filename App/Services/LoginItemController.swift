@@ -2,14 +2,6 @@ import Foundation
 import Observation
 import ServiceManagement
 
-/// Reads login-item status off the main thread. Only the Sendable raw value crosses back
-/// to MainActor; the enum is reconstructed there.
-enum LoginItemStatusProbe {
-  @concurrent nonisolated static func readRawStatus() async -> Int {
-    SMAppService.mainApp.status.rawValue
-  }
-}
-
 protocol LoginItemService: AnyObject {
   var status: SMAppService.Status { get }
   func register() throws
@@ -52,13 +44,8 @@ final class SystemLoginItemService: LoginItemService {
   /// Applies a status read off the main thread. Only the `Int` raw value crosses threads and
   /// unknown values leave the current state untouched.
   func apply(_ rawValue: Int) {
-    guard let newStatus = SMAppService.Status(rawValue: rawValue) else { return }
-    switch newStatus {
-    case .notRegistered, .enabled, .requiresApproval, .notFound:
-      status = newStatus
-    default:
-      return
-    }
+    guard let newStatus = SMAppService.Status(knownRawValue: rawValue) else { return }
+    status = newStatus
   }
 
   func openSettings() { service.openSettings() }
@@ -67,14 +54,10 @@ final class SystemLoginItemService: LoginItemService {
     guard !isBusy else { return }
     isBusy = true
     error = nil
-    defer {
-      refresh()
-      isBusy = false
-    }
     refresh()
     do {
       if enabled {
-        if status != .enabled && status != .requiresApproval { try service.register() }
+        if !isRegistered { try service.register() }
       } else if status != .notRegistered {
         try await service.unregister()
       }
@@ -88,5 +71,6 @@ final class SystemLoginItemService: LoginItemService {
         self.error = "开机自启设置未完成：\(error.localizedDescription)"
       }
     }
+    isBusy = false
   }
 }

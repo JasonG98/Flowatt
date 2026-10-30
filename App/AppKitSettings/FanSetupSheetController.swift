@@ -14,7 +14,6 @@ final class FanSetupSheetController: NSWindowController {
   private let buildCommand = "./script/build_and_run.sh --fan-control --build-only"
   private let copyButton = NSButton(title: "复制构建命令", target: nil, action: nil)
   private let errorLabel = NSTextField(wrappingLabelWithString: "")
-  private var steps = NSStackView()
 
   init(control: FanControlModel, parent: NSWindow) {
     self.control = control
@@ -44,25 +43,14 @@ final class FanSetupSheetController: NSWindowController {
   private func makeContent() -> NSView {
     let content = NSView()
 
-    let title = NSTextField(labelWithString: "设置风扇控制")
-    title.font = .systemFont(ofSize: 22, weight: .semibold)
-    title.setAccessibilityRole(SettingsUI.headingRole)
-    title.setAccessibilityLabel("设置风扇控制")
-    let subtitle = SettingsUI.subtitle(
-      "风扇助手需要管理员权限。签名用于确认控制命令来自你的 Flowatt。")
-    let header = NSStackView(views: [title, subtitle])
-    header.orientation = .vertical
-    header.alignment = .leading
-    header.spacing = 7
-    header.translatesAutoresizingMaskIntoConstraints = false
+    let header = makeVStack(spacing: 7)
+    addRow(SettingsUI.pageTitle("设置风扇控制"), to: header)
+    addRow(
+      SettingsUI.subtitle("风扇助手需要管理员权限。签名用于确认控制命令来自你的 Flowatt。"),
+      to: header)
     content.addSubview(header)
 
-    steps.orientation = .vertical
-    steps.alignment = .leading
-    steps.spacing = 22
-    steps.translatesAutoresizingMaskIntoConstraints = false
-    rebuildSteps()
-
+    let steps = makeStepsView()
     let document = FlippedDocumentView()
     document.translatesAutoresizingMaskIntoConstraints = false
     let scroll = NSScrollView()
@@ -83,11 +71,10 @@ final class FanSetupSheetController: NSWindowController {
     completeButton.keyEquivalent = "\r"
     completeButton.keyEquivalentModifierMask = []
     completeButton.setAccessibilityLabel("完成")
-    let footer = NSStackView(views: [footerNote, NSView(), completeButton])
-    footer.orientation = .horizontal
-    footer.alignment = .centerY
-    footer.spacing = 10
-    footer.translatesAutoresizingMaskIntoConstraints = false
+    let footer = makeHStack(spacing: 10)
+    addRow(footerNote, to: footer)
+    addRow(NSView(), to: footer)
+    addRow(completeButton, to: footer)
     content.addSubview(footer)
 
     let headerSeparator = SettingsUI.separator()
@@ -139,26 +126,20 @@ final class FanSetupSheetController: NSWindowController {
     return content
   }
 
-  private func rebuildSteps() {
-    for subview in steps.arrangedSubviews {
-      steps.removeArrangedSubview(subview)
-      subview.removeFromSuperview()
-    }
-    let copyRow = NSButton(title: "复制构建命令", target: self, action: #selector(copyCommand))
-    copyRow.bezelStyle = .rounded
-    copyRow.controlSize = .small
+  private func makeStepsView() -> NSStackView {
     copyButton.setAccessibilityLabel("复制构建命令")
     copyButton.bezelStyle = .rounded
     copyButton.controlSize = .small
     copyButton.target = self
     copyButton.action = #selector(copyCommand)
-
-    steps.addArrangedSubview(stepOne(copyButton: copyButton))
-    steps.addArrangedSubview(stepTwo())
-    steps.addArrangedSubview(stepThree())
+    let steps = makeVStack(spacing: 22)
+    addRow(stepOne(copyButton: copyButton), to: steps)
+    addRow(stepTwo(), to: steps)
+    addRow(stepThree(), to: steps)
     for step in steps.arrangedSubviews {
       step.widthAnchor.constraint(equalTo: steps.widthAnchor).isActive = true
     }
+    return steps
   }
 
   private func stepOne(copyButton: NSButton) -> NSView {
@@ -227,21 +208,17 @@ final class FanSetupSheetController: NSWindowController {
     let heading = SettingsUI.note(title, secondary: false)
     heading.font = .systemFont(ofSize: 13, weight: .semibold)
     heading.setAccessibilityRole(SettingsUI.headingRole)
-    var columnViews: [NSView] = [heading]
-    columnViews.append(contentsOf: content)
-    let column = NSStackView(views: columnViews)
-    column.orientation = .vertical
-    column.alignment = .leading
-    column.spacing = 9
+    let column = makeVStack(spacing: 9)
+    addRow(heading, to: column)
+    for view in content { addRow(view, to: column) }
     for view in column.arrangedSubviews {
       if view is NSTextField { (view as? NSTextField)?.textColor = .secondaryLabelColor }
       view.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
     }
-    (columnViews.first as? NSTextField)?.textColor = .labelColor
-    let row = NSStackView(views: [badge, column])
-    row.orientation = .horizontal
-    row.alignment = .top
-    row.spacing = 12
+    heading.textColor = .labelColor
+    let row = makeHStack(spacing: 12, alignment: .top)
+    addRow(badge, to: row)
+    addRow(column, to: row)
     return row
   }
 

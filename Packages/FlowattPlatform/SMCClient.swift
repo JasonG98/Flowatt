@@ -14,10 +14,37 @@ public struct SMCReading: Sendable, Codable {
   public var value: Double? { SMCCodec.decode(type: type, bytes: bytes) }
 }
 
+/// Separates "the SMC has no such key" from a failed read, so callers can skip optional keys
+/// without swallowing a transient I/O error. Error text matches the previous messages.
+public struct SMCKeyError: LocalizedError, Sendable {
+  public let key: String
+  /// Result from the probe, or nil when the missing-key cache short-circuited the read.
+  public let result: UInt32?
+  public init(key: String, result: UInt32?) {
+    self.key = key
+    self.result = result
+  }
+  public var isMissing: Bool { result == nil || result == 0xE000_02F0 }
+  public var errorDescription: String? {
+    result.map { "SMC \(key)：0x\(String($0, radix: 16))" } ?? "SMC \(key) 不可用"
+  }
+}
+
 public protocol SMCReadingSource: Sendable { func read(_ key: String) throws -> SMCReading }
 
+extension SMCReadingSource {
+  /// NIL only for keys the SMC reports absent. Read failures and other errors are rethrown.
+  func readIfPresent(_ key: String) throws -> SMCReading? {
+    do { return try read(key) } catch let error as SMCKeyError where error.isMissing { return nil }
+  }
+}
+
+/// Internal to Platform: the public hardware adapter exposes only maximum/automatic writes,
+/// so no arbitrary SMC write can be reached from the App target.
+protocol SMCWriteSource: SMCReadingSource { func write(_ key: String, value: Double) throws }
+
 /// NSLock serializes the connection, missing-key cache and every C I/O call.
-public final class SMCClient: SMCReadingSource, @unchecked Sendable {
+public final class SMCClient: SMCWriteSource, @unchecked Sendable {
   private let lock = NSLock()
   private var connection: UInt32 = 0
   private var missing = Set<String>()
@@ -27,7 +54,7 @@ public final class SMCClient: SMCReadingSource, @unchecked Sendable {
 
   public func read(_ key: String) throws -> SMCReading {
     try lock.withLock {
-      guard !missing.contains(key) else { throw HardwareError("SMC \(key) 不可用") }
+      guard !missing.contains(key) else { throw SMCKeyError(key: key, result: nil) }
       try open()
       var raw = FWSMCValue()
       raw.key = try code(key)
@@ -42,7 +69,7 @@ public final class SMCClient: SMCReadingSource, @unchecked Sendable {
       if result == 0xE000_02F0 { missing.insert(key) }
       guard result == 0 else {
         metadata.removeValue(forKey: key)
-        throw HardwareError("SMC \(key)：0x\(String(result, radix: 16))")
+        throw SMCKeyError(key: key, result: result)
       }
       metadata[key] = (raw.type, raw.size)
       let bytes = withUnsafeBytes(of: raw.bytes) { Array($0.prefix(Int(raw.size))) }

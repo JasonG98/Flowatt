@@ -1,0 +1,30 @@
+generated: 2026-10-30 10:52:10 +0800
+HEAD: 572177006651c5e0ffab2f0029ee9aa50fc1f336
+
+--- 源码行数（*.swift/*.c/*.h）HEAD vs worktree ---
+path               HEAD worktree
+App/               4835     4739
+Packages/          1076     1143
+Helper/             139      139
+Tools/               32       32
+Tests/             1446     1859
+Package.swift        47       47
+TOTAL              7575     7959
+
+--- 文件数 ---
+HEAD tracked source files: 69
+worktree source files (5 dirs): 71
+
+--- @Test 计数 ---
+HEAD all Tests: 79
+worktree Tests/FlowattAppTests:       58
+worktree Tests/FlowattCoreTests:      25
+worktree Tests/FlowattPlatformTests:  25
+
+--- 新增未跟踪文件行数 ---
+     175 App/Support/AppKitSupport.swift
+      56 Tests/FlowattPlatformTests/BatterySourceTests.swift
+     211 Tests/FlowattPlatformTests/FanSMCHardwareTests.swift
+
+--- tracked 文件总数 ---
+      94

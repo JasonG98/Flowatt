@@ -12,13 +12,12 @@ enum FanGauge {
   }
 }
 
-final class FanTickBarView: NSView {
+final class FanTickBarView: AppearanceAwareView {
   private var fraction: CGFloat = 0
   private let count = 24
 
   init() {
     super.init(frame: .zero)
-    translatesAutoresizingMaskIntoConstraints = false
     heightAnchor.constraint(equalToConstant: 7).isActive = true
   }
 
@@ -41,11 +40,6 @@ final class FanTickBarView: NSView {
       NSBezierPath(roundedRect: rect, xRadius: 1, yRadius: 1).fill()
     }
   }
-
-  override func viewDidChangeEffectiveAppearance() {
-    super.viewDidChangeEffectiveAppearance()
-    needsDisplay = true
-  }
 }
 
 final class FanReadoutView: NSView {
@@ -57,7 +51,6 @@ final class FanReadoutView: NSView {
   private let tickBar = FanTickBarView()
   private let minimumLabel = makeLabel("", font: PanelPalette.text(9), color: .secondaryLabelColor)
   private let maximumLabel = makeLabel("", font: PanelPalette.text(9), color: .secondaryLabelColor)
-  private var fan: FanSample?
 
   init(id: Int) {
     self.id = id
@@ -87,7 +80,6 @@ final class FanReadoutView: NSView {
   required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
   func update(fan: FanSample?) {
-    self.fan = fan
     let current = fan.map { String(Int($0.current)) } ?? "—"
     let minimum = fan.map { String(Int($0.minimum)) } ?? "—"
     let maximum = fan.map { String(Int($0.maximum)) } ?? "—"
@@ -107,35 +99,22 @@ final class FanReadoutView: NSView {
 
 // MARK: - Fan control
 
-final class FanControlCardView: NSView {
+final class FanControlCardView: PanelCardView {
   private let model: AppModel
-  private let contentHost = NSView()
   private var errorPopover: NSPopover?
   private var lastStructureSignature: String?
   private weak var remainingLabel: NSTextField?
 
   init(model: AppModel) {
     self.model = model
-    super.init(frame: .zero)
-    translatesAutoresizingMaskIntoConstraints = false
-    wantsLayer = true
-    layer?.cornerRadius = 14
-    layer?.cornerCurve = .continuous
-    layer?.borderWidth = 0.5
-    contentHost.translatesAutoresizingMaskIntoConstraints = false
-    addSubview(contentHost)
-    pinEdges(
-      contentHost, to: self, insets: NSEdgeInsets(top: 10, left: 10, bottom: 10, right: 10))
+    super.init(insets: NSEdgeInsets(top: 10, left: 10, bottom: 10, right: 10))
     refresh()
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
   func refresh() {
-    performWithResolvedColors {
-      layer?.backgroundColor = PanelPalette.cardBackground.cgColor
-      layer?.borderColor = PanelPalette.cardBorder.cgColor
-    }
+    applyLayerColors()
     let control = model.fanControl
     let signature = [
       String(control.hasCertificate), String(control.isOn), String(control.isBusy),
@@ -215,7 +194,7 @@ final class FanControlCardView: NSView {
     addRow(statusLabel, to: statusRow)
     if control.error != nil || control.status.phase == .failed {
       let info = NSButton(
-        image: PanelPalette.symbol("info.circle", pointSize: 11) ?? NSImage(),
+        image: makeSymbolImage("info.circle", pointSize: 11) ?? NSImage(),
         target: self, action: #selector(toggleErrorPopover))
       info.isBordered = false
       info.bezelStyle = .inline

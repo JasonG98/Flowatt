@@ -1,10 +1,10 @@
 import AppKit
 
-/// Reusable fan control rows for the settings window (and later the power panel in Phase B2).
-/// Layout and state branches mirror the previous SwiftUI `FanControlView`.
+/// Fan control rows for the settings window. The compact power-panel variant lives in
+/// `FanControlCardView`; layout and state branches mirror the previous SwiftUI `FanControlView`.
 @MainActor
 final class FanControlSection {
-  let view = NSStackView()
+  let view = makeVStack(spacing: 8)
   private let model: AppModel
   private let openSetup: () -> Void
   private var isRefreshing = false
@@ -12,9 +12,6 @@ final class FanControlSection {
   init(model: AppModel, openSetup: @escaping () -> Void) {
     self.model = model
     self.openSetup = openSetup
-    view.orientation = .vertical
-    view.alignment = .leading
-    view.spacing = 8
     refresh()
   }
 
@@ -27,18 +24,16 @@ final class FanControlSection {
     }
     let control = model.fanControl
     if model.powerDetails.knownFanCount == 0 && !control.isOn {
-      addRow(SettingsUI.caption("此 Mac 无风扇"))
+      addFill(SettingsUI.caption("此 Mac 无风扇"), to: view)
       return
     }
     if !control.hasCertificate && !control.isOn {
-      let row = NSStackView(views: [
-        SettingsUI.rowLabel("风扇控制"), NSView(), SettingsUI.caption("仅监控"),
-        SettingsUI.button("设置…", target: self, action: #selector(openFanSetup)),
-      ])
-      row.orientation = .horizontal
-      row.alignment = .centerY
-      row.spacing = 10
-      addRow(row)
+      let row = makeHStack(spacing: 10)
+      addRow(SettingsUI.rowLabel("风扇控制"), to: row)
+      addRow(NSView(), to: row)
+      addRow(SettingsUI.caption("仅监控"), to: row)
+      addRow(SettingsUI.button("设置…", target: self, action: #selector(openFanSetup)), to: row)
+      addFill(row, to: view)
       return
     }
     let toggle = SettingsUI.switchControl(
@@ -51,21 +46,21 @@ final class FanControlSection {
       || (!control.isOn && (!control.hasCertificate || model.powerDetails.knownFanCount == 0)))
     let toggleRow = SettingsUI.row(
       "最大风扇转速", control: toggle, help: control.registrationDescription)
-    addRow(toggleRow)
+    addFill(toggleRow, to: view)
 
-    var statusViews: [NSView] = []
+    let statusRow = makeHStack(spacing: 6)
     if control.isBusy {
       let spinner = NSProgressIndicator()
       spinner.style = .spinning
       spinner.controlSize = .small
       spinner.startAnimation(nil)
-      statusViews.append(spinner)
+      addRow(spinner, to: statusRow)
     }
     let status = NSTextField(labelWithString: FanControlStatusText.text(for: control))
     status.font = .systemFont(ofSize: 11)
     status.textColor = .secondaryLabelColor
     status.setAccessibilityLabel("风扇状态")
-    statusViews.append(status)
+    addRow(status, to: statusRow)
     if control.error != nil || control.status.phase == .failed {
       let info = NSButton(title: "", target: self, action: #selector(showFanError(_:)))
       info.image = NSImage(
@@ -74,29 +69,21 @@ final class FanControlSection {
       info.isBordered = false
       info.toolTip = "查看详情"
       info.setAccessibilityLabel("风扇控制错误详情")
-      statusViews.append(info)
+      addRow(info, to: statusRow)
     }
-    statusViews.append(NSView())
+    addRow(NSView(), to: statusRow)
     if control.registrationStatus == .requiresApproval {
-      statusViews.append(
-        SettingsUI.button("去授权", target: self, action: #selector(openHelperSettings)))
+      addRow(
+        SettingsUI.button("去授权", target: self, action: #selector(openHelperSettings)),
+        to: statusRow)
     } else if let seconds = control.status.remainingSeconds {
       let remaining = NSTextField(labelWithString: "\(max(1, (seconds + 59) / 60)) 分钟后恢复")
       remaining.font = .systemFont(ofSize: 11)
       remaining.textColor = .secondaryLabelColor
-      statusViews.append(remaining)
+      addRow(remaining, to: statusRow)
     }
-    let statusRow = NSStackView(views: statusViews)
-    statusRow.orientation = .horizontal
-    statusRow.alignment = .centerY
-    statusRow.spacing = 6
     statusRow.toolTip = control.error ?? control.message
-    addRow(statusRow)
-  }
-
-  private func addRow(_ row: NSView) {
-    view.addArrangedSubview(row)
-    row.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
+    addFill(statusRow, to: view)
   }
 
   @objc private func fanToggleChanged(_ sender: NSSwitch) {

@@ -24,25 +24,31 @@
 - 通用设置的“开机自启”显示真实系统状态；等待批准时提供系统设置入口，也可关闭开关取消注册。返回 App、打开面板或设置窗口、注册/注销后立即同步状态；空闲时每 60 秒兜底刷新一次，等待批准、恢复未确认或全速散热期间每 5 秒检查一次。
 - 设置的“功率与风扇”和功率详情使用同一个全速开关。首次开启会请求助手授权，批准后继续此次操作；关闭开关、睡眠、退出或等待超过 5 分钟会取消待开启请求。恢复自动未确认前不能重新开启。修改恢复时长只影响下一次全速。
 
-**默认临时签名构建只能监控风扇。** 特权控制的代码和打包已实现，但需要有效代码签名身份、系统授权及本机硬件验收；当前验证状态见 [验收记录](docs/验收记录.md)。
+**默认构建是监控版（ad-hoc 签名），风扇控制需要签名构建 + 系统批准。** 特权控制的代码和打包已实现，但需要有效代码签名身份、系统授权及本机硬件验收；当前验证状态见 [验收记录](docs/验收记录.md)。
 
 监控构建在风扇区域显示“仅监控”和“设置…”入口，打开应用内三步指引：准备签名版本、批准后台助手、确认实际转速。指引提供打开 Xcode 和复制构建命令的操作。
+
+不要与 Macs Fan Control、TG Pro、Stats 等风扇控制工具同时运行，避免争抢 SMC key。
 
 开机自启与风扇助手授权是两个独立设置。建议先将 App 放到固定位置（例如 Applications）再开启自启；移动或删除 App 后需重新检查登录项。自启只在登录 Mac 时启动菜单栏监控，不自动打开设置，也不恢复上次的全速状态。
 
 ## 开发与检查
 
 ```sh
-./script/check.sh                     # 单元测试、plist、脚本语法
+./script/check.sh                     # 格式/空白、单元测试、plist、脚本语法
+./script/build_and_run.sh run         # 默认模式：构建并启动（等同于直接运行脚本）
 ./script/build_and_run.sh --verify    # 构建并确认应用进程
 ./script/build_and_run.sh --build-only
 ./script/build_and_run.sh --release   # 优化构建，只打包，不发布
 ./script/build_and_run.sh --check-signing  # 只检查签名身份，不构建、不安装助手
 ./script/build_and_run.sh --fan-control --build-only  # 要求证书的风扇控制构建
 ./script/build_and_run.sh --app-only --verify        # 仅更新已签名 App 的界面，保留现有助手
+open dist/Flowatt.app --args --settings  # 启动时直接打开设置窗口（等价于再次启动 App）
 swift run flowatt-probe               # 只读硬件诊断，不需 sudo
 open Package.swift                   # 用 Xcode 打开
 ```
+
+`./script/check.sh` 当前覆盖 **108 项 Swift Testing**（App 58 / Platform 25 / Core 25）+ 11 项签名身份 fixture，并执行 `swift format lint --strict` 与空白检查；2026-10-30 的实际输出见 [docs/evidence/2026-10-30/](docs/evidence/2026-10-30/)。
 
 Swift Package 管理 App、Helper、只读 probe 和 Core/Shared/Platform 模块；不需要生成 xcodeproj。所有系统采样在专用 actor 执行，Core 可以独立测试。探针只输出功耗、电池统计、网卡名称及指定 SMC key，不输出序列号、MAC 或 SSID。
 
@@ -73,7 +79,8 @@ Helper 只暴露“请求最大、恢复自动、查询状态”，不接受任�
 ## 文档
 
 - [需求](docs/轻量%20Mac%20菜单栏监控工具%20·%20需求文档.md)、[架构](docs/Flowatt%20·%20系统架构设计.md)
-- [实施决策](docs/adr/001-实施基线.md)、[硬件接口](docs/数据源与硬件接口规格.md)
+- [实施决策 ADR 001](docs/adr/001-实施基线.md)、[ADR 002 · AppKit 重构与极致性能](docs/adr/002-极致性能与AppKit重构.md)、[硬件接口](docs/数据源与硬件接口规格.md)
+- [性能优化方案](docs/性能优化方案-2026-10-29.md)、[应用审查报告](docs/审查报告-2026-10-29.md)、[simplify 简化记录](docs/简化记录-2026-10-30.md)、[2026-10-30 验证日志](docs/evidence/2026-10-30/)
 - [开发规范](docs/开发规范.md)、[开发与验收指南](docs/Agent开发指南.md)、[验收记录](docs/验收记录.md)
 
 MIT License。SMC 接口参考了 Stats，版权和许可证见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。Flowatt 仓库地址尚未指定；可通过 `FLOWATT_REPOSITORY_URL` 配置关于页的真实链接。

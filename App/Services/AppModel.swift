@@ -86,9 +86,9 @@ import Observation
   func refreshServices() {
     serviceRefreshTask?.cancel()
     serviceRefreshTask = Task { [weak self] in
-      let loginRaw = await LoginItemStatusProbe.readRawStatus()
+      let loginRaw = await ServiceStatusProbe.loginItemRawStatus()
       guard !Task.isCancelled else { return }
-      let helperRaw = await HelperRegistrationProbe.readRawStatus()
+      let helperRaw = await ServiceStatusProbe.helperRawStatus()
       guard let self, !Task.isCancelled else { return }
       loginItem.apply(loginRaw)
       fanControl.applyRegistrationRawValue(helperRaw)

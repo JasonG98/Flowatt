@@ -3,7 +3,7 @@ import FlowattCore
 
 // MARK: - Network panel
 
-final class NetworkInterfaceRowView: NSView {
+final class NetworkInterfaceRowView: PanelCardView {
   private let displayNameLabel: NSTextField
   private let interfaceNameLabel: NSTextField
   private let downloadLabel = makeLabel(
@@ -15,23 +15,12 @@ final class NetworkInterfaceRowView: NSView {
   private let downloadIcon = makeSymbolView(
     "arrow.down", pointSize: 8, color: PanelPalette.download)
   private let uploadIcon = makeSymbolView("arrow.up", pointSize: 8, color: PanelPalette.upload)
-  private let name: String
 
   init(name: String, displayName: String, bits: Bool = false) {
-    self.name = name
     displayNameLabel = makeLabel(displayName, font: PanelPalette.text(12, medium: true))
     interfaceNameLabel = makeLabel(
       name, font: PanelPalette.caption(10), color: .secondaryLabelColor)
-    super.init(frame: .zero)
-    translatesAutoresizingMaskIntoConstraints = false
-    wantsLayer = true
-    layer?.cornerRadius = 14
-    layer?.cornerCurve = .continuous
-    layer?.borderWidth = 0.5
-    performWithResolvedColors {
-      layer?.backgroundColor = PanelPalette.cardBackground.cgColor
-      layer?.borderColor = PanelPalette.cardBorder.cgColor
-    }
+    super.init(insets: NSEdgeInsets(top: 10, left: 10, bottom: 10, right: 10))
 
     let icon = makeSymbolView("network", pointSize: 18, color: .secondaryLabelColor)
     NSLayoutConstraint.activate([
@@ -60,8 +49,8 @@ final class NetworkInterfaceRowView: NSView {
     addRow(names, to: row)
     addRow(makeSpacer(), to: row)
     addRow(values, to: row)
-    addSubview(row)
-    pinEdges(row, to: self, insets: NSEdgeInsets(top: 10, left: 10, bottom: 10, right: 10))
+    contentHost.addSubview(row)
+    pinEdges(row, to: contentHost)
     setAccessibilityElement(true)
     setAccessibilityRole(.group)
     update(displayName: displayName, interface: nil, bits: bits)
@@ -112,8 +101,7 @@ final class NetworkPanelViewController: PanelContentViewController {
 
     let rateRow = makeHStack(spacing: 20)
     addRow(downloadBlock, to: rateRow)
-    let divider = makeDividerColumn()
-    addRow(divider, to: rateRow)
+    addRow(makeDividerColumn(height: 44), to: rateRow)
     addRow(uploadBlock, to: rateRow)
     downloadBlock.widthAnchor.constraint(equalTo: uploadBlock.widthAnchor).isActive = true
     addFill(rateRow, to: content)
@@ -145,18 +133,6 @@ final class NetworkPanelViewController: PanelContentViewController {
     return outer
   }
 
-  private func makeDividerColumn() -> NSView {
-    let column = makeVStack(spacing: 0)
-    let divider = PanelDividerView()
-    divider.translatesAutoresizingMaskIntoConstraints = false
-    NSLayoutConstraint.activate([
-      divider.widthAnchor.constraint(equalToConstant: 1),
-      divider.heightAnchor.constraint(equalToConstant: 44),
-    ])
-    addRow(divider, to: column)
-    return column
-  }
-
   override func applyModel() {
     let available = model.networkError == nil && !model.network.interfaces.isEmpty
     let status: String
@@ -169,11 +145,12 @@ final class NetworkPanelViewController: PanelContentViewController {
     }
     header.update(status: status, available: available)
 
-    let down = DisplayFormat.rate(model.network.download, bits: model.preferences.bits)
-    let up = DisplayFormat.rate(model.network.upload, bits: model.preferences.bits)
+    let down = splitRate(
+      DisplayFormat.rate(model.network.download, bits: model.preferences.bits))
+    let up = splitRate(DisplayFormat.rate(model.network.upload, bits: model.preferences.bits))
     downloadBlock.update(
-      value: model.networkError == nil ? firstPart(down) : "—", unit: secondPart(down))
-    uploadBlock.update(value: model.networkError == nil ? firstPart(up) : "—", unit: secondPart(up))
+      value: model.networkError == nil ? down.value : "—", unit: down.unit)
+    uploadBlock.update(value: model.networkError == nil ? up.value : "—", unit: up.unit)
 
     let showsError = model.networkError != nil
     if let error = model.networkError {
@@ -199,7 +176,7 @@ final class NetworkPanelViewController: PanelContentViewController {
         bits: model.preferences.bits)
     }
     let automatic = model.preferences.interface.isEmpty
-    interfaceHeading.update(title: nil, detail: automatic ? "自动选择" : model.preferences.interface)
+    interfaceHeading.update(detail: automatic ? "自动选择" : model.preferences.interface)
     let showsEmptyRow = model.network.interfaces.isEmpty
     if emptyRowVisible != showsEmptyRow {
       emptyRowVisible = showsEmptyRow
@@ -207,8 +184,8 @@ final class NetworkPanelViewController: PanelContentViewController {
       setNeedsContentSizeUpdate()
     }
 
-    receivedCell.update(title: nil, value: DisplayFormat.bytes(model.network.received))
-    sentCell.update(title: nil, value: DisplayFormat.bytes(model.network.sent))
+    receivedCell.update(value: DisplayFormat.bytes(model.network.received))
+    sentCell.update(value: DisplayFormat.bytes(model.network.sent))
   }
 
   private func rebuildInterfaceRows(names: [String]) {
@@ -228,12 +205,8 @@ final class NetworkPanelViewController: PanelContentViewController {
     }
   }
 
-  private func firstPart(_ formatted: String) -> String {
-    formatted.split(separator: " ", maxSplits: 1).first.map(String.init) ?? "—"
-  }
-
-  private func secondPart(_ formatted: String) -> String {
+  private func splitRate(_ formatted: String) -> (value: String, unit: String) {
     let parts = formatted.split(separator: " ", maxSplits: 1).map(String.init)
-    return parts.count > 1 ? parts[1] : ""
+    return (parts.first ?? "—", parts.count > 1 ? parts[1] : "")
   }
 }

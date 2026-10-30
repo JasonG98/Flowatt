@@ -57,7 +57,7 @@ final class PowerPanelViewController: PanelContentViewController {
     let cellsDivider = makeDividerColumn(height: 30)
     addRow(cellsDivider, to: cells)
     addRow(batteryCell, to: cells)
-    addFill(InsetCardView(content: cells), to: details)
+    addFill(PanelCardView(content: cells), to: details)
 
     let metrics = makeVStack(spacing: 7)
     addFill(remainingRow, to: metrics)
@@ -88,18 +88,6 @@ final class PowerPanelViewController: PanelContentViewController {
     return outer
   }
 
-  private func makeDividerColumn(height: CGFloat) -> NSView {
-    let column = makeVStack(spacing: 0)
-    let divider = PanelDividerView()
-    divider.translatesAutoresizingMaskIntoConstraints = false
-    NSLayoutConstraint.activate([
-      divider.widthAnchor.constraint(equalToConstant: 1),
-      divider.heightAnchor.constraint(equalToConstant: height),
-    ])
-    addRow(divider, to: column)
-    return column
-  }
-
   override func applyModel() {
     let power = model.power
     let details = model.powerDetails.sample
@@ -116,10 +104,9 @@ final class PowerPanelViewController: PanelContentViewController {
     chart.update(
       points: model.powerHistory.elements, seconds: 300, showsSecondSeries: false, bits: false)
 
-    powerHeading.update(title: nil, detail: battery?.state.rawValue ?? "不可用")
-    dcInCell.update(title: nil, value: details.dcInWatts.map(DisplayFormat.watts) ?? "—")
+    powerHeading.update(detail: battery?.state.rawValue ?? "不可用")
+    dcInCell.update(value: details.dcInWatts.map(DisplayFormat.watts) ?? "—")
     batteryCell.update(
-      title: nil,
       value: battery?.watts.map { ($0 > 0 ? "+" : "") + DisplayFormat.watts($0) } ?? "—")
 
     remainingRow.update(
@@ -148,7 +135,6 @@ final class PowerPanelViewController: PanelContentViewController {
       setNeedsContentSizeUpdate()
     }
     heatHeading.update(
-      title: nil,
       detail: details.temperature.map { String(format: "芯片 %.1f °C", $0) } ?? "芯片 — °C")
 
     if renderedFanCount != fanCount {

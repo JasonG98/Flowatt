@@ -39,25 +39,8 @@ enum PowerStatusImage {
     let iconWidth = iconWidth(forced: forced)
     let offset = iconWidth + iconTextGap
     let size = NSSize(width: valueWidth + offset, height: height)
-    guard
-      let representation = NSBitmapImageRep(
-        bitmapDataPlanes: nil,
-        pixelsWide: Int(size.width * rasterScale),
-        pixelsHigh: Int(size.height * rasterScale),
-        bitsPerSample: 8,
-        samplesPerPixel: 4,
-        hasAlpha: true,
-        isPlanar: false,
-        colorSpaceName: .deviceRGB,
-        bytesPerRow: 0,
-        bitsPerPixel: 0)
-    else {
-      return NSImage(size: size)
-    }
-    representation.size = size
-    NSGraphicsContext.saveGraphicsState()
-    if let context = NSGraphicsContext(bitmapImageRep: representation) {
-      NSGraphicsContext.current = context
+    // 模板：菜单栏负责深浅色/高亮着色；位图内容只作为 alpha 掩码。
+    return makeStatusImage(size: size, isTemplate: true, scale: rasterScale) {
       let text = attributedLabel(value)
       let textSize = text.size()
       text.draw(
@@ -75,12 +58,6 @@ enum PowerStatusImage {
             height: iconSize.height))
       }
     }
-    NSGraphicsContext.restoreGraphicsState()
-    let image = NSImage(size: size)
-    image.addRepresentation(representation)
-    // 模板：菜单栏负责深浅色/高亮着色；位图内容只作为 alpha 掩码。
-    image.isTemplate = true
-    return image
   }
 
   /// 数值（12pt 常规）+ 略小单位（10pt）共享基线，末位加 0.5 kern。

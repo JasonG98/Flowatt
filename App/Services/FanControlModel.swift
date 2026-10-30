@@ -17,13 +17,20 @@ import ServiceManagement
   @ObservationIgnored private var generation = 0
   @ObservationIgnored private var pending: (duration: Double, deadline: Double)?
 
+  private static let rejectedRequestMessage = "风扇控制请求未被接受，请稍后重试。"
+  private static let helperUnavailableMessage =
+    "无法确认系统自动模式：风扇助手已不可用。请重新开启风扇开关以重新授权。"
+
   init(helper: any FanHelperClient = HelperClient()) {
     self.helper = helper
     hasCertificate = helper.hasCertificate
     registrationStatus = helper.registrationStatus
   }
 
-  var isOn: Bool { waitingForApproval || status.isForced }
+  /// True while the user's fan intent is active. An unconfirmed restore whose helper
+  /// registration was revoked falls back to the "not authorized" state, so the switch can
+  /// re-register instead of staying locked on forever (review P2-4).
+  var isOn: Bool { waitingForApproval || (status.isForced && registrationStatus == .enabled) }
   var canRemoveHelper: Bool {
     registrationStatus == .enabled || registrationStatus == .requiresApproval
   }
@@ -52,28 +59,39 @@ import ServiceManagement
   func applyRegistrationRawValue(
     _ rawValue: Int, now: Double = ProcessInfo.processInfo.systemUptime
   ) {
-    guard let newStatus = SMAppService.Status(rawValue: rawValue) else { return }
-    switch newStatus {
-    case .notRegistered, .enabled, .requiresApproval, .notFound:
-      applyRegistrationStatus(newStatus, now: now)
-    default:
-      return
-    }
+    guard let newStatus = SMAppService.Status(knownRawValue: rawValue) else { return }
+    applyRegistrationStatus(newStatus, now: now)
   }
 
   private func applyRegistrationStatus(_ newStatus: SMAppService.Status, now: Double) {
     registrationStatus = newStatus
-    guard let pending else { return }
-    if now >= pending.deadline {
-      clearPending()
-      error = "等待授权已超过 5 分钟，请重新开启风扇开关。"
-    } else if registrationStatus == .enabled {
-      clearPending()
-      beginMaximum(duration: pending.duration)
-    } else if registrationStatus != .requiresApproval {
-      clearPending()
-      error = "风扇授权未完成，请重新开启风扇开关。"
+    if let pending {
+      if now >= pending.deadline {
+        clearPending()
+        error = "等待授权已超过 5 分钟，请重新开启风扇开关。"
+      } else if newStatus == .enabled {
+        clearPending()
+        beginMaximum(duration: pending.duration)
+      } else if newStatus != .requiresApproval {
+        clearPending()
+        error = "风扇授权未完成，请重新开启风扇开关。"
+      }
+      return
     }
+    guard newStatus != .enabled, status.isForced, status.phase != .restoring else { return }
+    // The helper was unregistered while fans may still be forced. It is gone, so automatic
+    // mode can no longer be confirmed here: keep the unconfirmed phase, surface a clear
+    // error, and let the switch re-register instead of spinning forever (review P2-4).
+    generation += 1
+    operation?.cancel()
+    operation = nil
+    isBusy = false
+    status.phase = .restoring
+    status.remainingSeconds = nil
+    status.message = "等待助手确认系统自动模式"
+    error = Self.helperUnavailableMessage
+    helper.disconnect()
+    onChange?()
   }
 
   func setEnabled(_ enabled: Bool, duration: Double) {
@@ -126,24 +144,7 @@ import ServiceManagement
     operation = Task { [weak self] in
       guard let self, isCurrent(token) else { return }
       do {
-        let initial = try await helper.requestMaximum(duration: duration)
-        guard isCurrent(token) else { return }
-        status = initial
-        isBusy = false
-        onChange?()
-        while [.enabling, .maximum].contains(status.phase) {
-          try await Task.sleep(for: .seconds(5))
-          guard isCurrent(token) else { return }
-          let current = try await helper.status()
-          guard isCurrent(token) else { return }
-          status = current
-          onChange?()
-          guard [.enabling, .maximum].contains(current.phase) else { break }
-          let renewed = try await helper.renewMaximum(duration: duration)
-          guard isCurrent(token) else { return }
-          status = renewed
-          onChange?()
-        }
+        try await runMaximum(token: token, duration: duration)
       } catch is CancellationError {
         // stop(), removal, or termination owns restoration after cancellation.
       } catch {
@@ -155,6 +156,35 @@ import ServiceManagement
         operation = nil
         onChange?()
       }
+    }
+  }
+
+  /// Requests maximum, then renews the lease every 5 s while the helper keeps it applied.
+  private func runMaximum(token: Int, duration: Double) async throws {
+    let initial = try await helper.requestMaximum(duration: duration)
+    guard isCurrent(token) else { return }
+    status = initial
+    isBusy = false
+    onChange?()
+    guard [.enabling, .maximum].contains(initial.phase) else {
+      // The helper reports rejections as its current status plus a message, never a throw.
+      error =
+        initial.message == FanControlStatus().message
+        ? Self.rejectedRequestMessage : initial.message
+      return
+    }
+    while [.enabling, .maximum].contains(status.phase) {
+      try await Task.sleep(for: .seconds(5))
+      guard isCurrent(token) else { return }
+      let current = try await helper.status()
+      guard isCurrent(token) else { return }
+      status = current
+      onChange?()
+      guard [.enabling, .maximum].contains(current.phase) else { return }
+      let renewed = try await helper.renewMaximum(duration: duration)
+      guard isCurrent(token) else { return }
+      status = renewed
+      onChange?()
     }
   }
 
@@ -173,6 +203,7 @@ import ServiceManagement
       if status.isForced {
         status.phase = .restoring
         status.message = "等待助手确认系统自动模式"
+        error = Self.helperUnavailableMessage
       }
       onChange?()
       return
@@ -198,8 +229,10 @@ import ServiceManagement
   }
 
   /// Runs on the existing sampling loop, including while the preferences window is open.
+  /// Confirmation no longer requires an enabled registration: a re-registered helper may
+  /// already be reachable while the app still shows the unconfirmed restore state.
   func checkRecovery() async {
-    guard status.phase == .restoring, !isBusy, registrationStatus == .enabled else { return }
+    guard status.phase == .restoring, !isBusy, !waitingForApproval else { return }
     let token = generation
     do {
       let recovered = try await helper.status()
@@ -208,7 +241,13 @@ import ServiceManagement
       if !recovered.isForced { error = nil }
       onChange?()
     } catch {
-      // Keep recovery unconfirmed; the helper watchdog owns retries.
+      guard isCurrent(token) else { return }
+      // Never report automatic mode on a failed confirmation; the helper watchdog keeps
+      // retrying and the error is surfaced once per unconfirmed episode.
+      guard self.error == nil else { return }
+      self.error =
+        registrationStatus == .enabled
+        ? "暂时无法确认系统自动模式，助手仍在尝试恢复。" : Self.helperUnavailableMessage
     }
   }
 
@@ -256,9 +295,12 @@ import ServiceManagement
   private func isCurrent(_ token: Int) -> Bool { token == generation && !Task.isCancelled }
   private func markUnconfirmed(_ error: any Error) {
     self.error = error.localizedDescription
+    // Only a possibly-forced fan state warrants the unconfirmed restore UI; a failed request
+    // or a failed removal of an idle helper must not claim fans may still be spinning.
+    helper.disconnect()
+    guard status.isForced else { return }
     status.phase = .restoring
     status.remainingSeconds = nil
     status.message = "连接或恢复未确认，等待助手恢复系统自动"
-    helper.disconnect()
   }
 }

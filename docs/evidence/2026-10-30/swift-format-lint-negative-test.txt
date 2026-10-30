@@ -1,0 +1,5 @@
+# negative gate test (temporary bad file outside the repo)
+# generated: 2026-10-30 10:33:27 +0800
+/tmp/flowatt-lint-gate/Bad.swift:1:6: error: [Spacing] add 1 space
+/tmp/flowatt-lint-gate/Bad.swift:1:7: error: [Spacing] add 1 space
+exit=1

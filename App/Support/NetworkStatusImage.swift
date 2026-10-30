@@ -58,25 +58,8 @@ enum NetworkStatusImage {
       .font: textFont,
       .foregroundColor: textColor,
     ]
-    guard
-      let representation = NSBitmapImageRep(
-        bitmapDataPlanes: nil,
-        pixelsWide: Int(size.width * rasterScale),
-        pixelsHigh: Int(size.height * rasterScale),
-        bitsPerSample: 8,
-        samplesPerPixel: 4,
-        hasAlpha: true,
-        isPlanar: false,
-        colorSpaceName: .deviceRGB,
-        bytesPerRow: 0,
-        bitsPerPixel: 0)
-    else {
-      return NSImage(size: size)
-    }
-    representation.size = size
-    NSGraphicsContext.saveGraphicsState()
-    if let context = NSGraphicsContext(bitmapImageRep: representation) {
-      NSGraphicsContext.current = context
+    // 非模板：彩色圆点必须保留真实颜色，文字颜色由 Content.isDark 自管理。
+    return makeStatusImage(size: size, isTemplate: false, scale: rasterScale) {
       for (value, y) in [(content.download, 11.0), (content.upload, 0.0)] {
         let text = value as NSString
         let width = text.size(withAttributes: attributes).width
@@ -92,11 +75,5 @@ enum NetworkStatusImage {
         ).fill()
       }
     }
-    NSGraphicsContext.restoreGraphicsState()
-    let image = NSImage(size: size)
-    image.addRepresentation(representation)
-    // 非模板：彩色圆点必须保留真实颜色，文字颜色由 Content.isDark 自管理。
-    image.isTemplate = false
-    return image
   }
 }

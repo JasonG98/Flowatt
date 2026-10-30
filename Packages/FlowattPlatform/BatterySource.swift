@@ -25,6 +25,7 @@ public struct SmartBatterySource: BatterySource {
   public static func parse(_ raw: [String: Any]) -> (battery: BatterySample, dcIn: Double?) {
     func number(_ key: String) -> Double? { (raw[key] as? NSNumber)?.doubleValue }
     let data = raw["BatteryData"] as? [String: Any] ?? [:]
+    func dataNumber(_ key: String) -> Double? { (data[key] as? NSNumber)?.doubleValue }
     var battery = BatterySample()
     if let voltage = number("Voltage"), (1000...30000).contains(voltage) {
       battery.volts = voltage / 1000
@@ -64,11 +65,13 @@ public struct SmartBatterySource: BatterySource {
     if let cycles = number("CycleCount"), cycles >= 0, cycles < 100000 {
       battery.cycles = Int(cycles)
     }
+    // Apple Silicon exposes the raw capacity inside BatteryData; nominal is only a fallback.
     let maximum =
-      number("AppleRawMaxCapacity") ?? (data["NominalChargeCapacity"] as? NSNumber)?.doubleValue
-    let design = number("DesignCapacity") ?? (data["DesignCapacity"] as? NSNumber)?.doubleValue
+      number("AppleRawMaxCapacity") ?? dataNumber("AppleRawMaxCapacity")
+      ?? dataNumber("NominalChargeCapacity")
+    let design = number("DesignCapacity") ?? dataNumber("DesignCapacity")
     if let maximum, let design, maximum > 0, design > 0 {
-      battery.healthPercent = maximum / design * 100
+      battery.healthPercent = min(100, maximum / design * 100)
     }
     let telemetry = raw["PowerTelemetryData"] as? [String: Any]
     let dcIn = (telemetry?["SystemPowerIn"] as? NSNumber)?.doubleValue

@@ -13,7 +13,7 @@ final class LegendSwatchView: NSView {
     super.init(frame: .zero)
     translatesAutoresizingMaskIntoConstraints = false
     NSLayoutConstraint.activate([
-      widthAnchor.constraint(equalToConstant: dashed ? 10 : 10),
+      widthAnchor.constraint(equalToConstant: 10),
       heightAnchor.constraint(equalToConstant: 4),
     ])
   }
@@ -75,24 +75,19 @@ enum PanelChartGeometry {
   }
 }
 
-final class ChartPlotView: NSView {
-  var points: [HistoryPoint] = []
-  var seconds: Double = 60
-  var showsSecondSeries = false
-  var power = false
-  var bits = false
+final class ChartPlotView: AppearanceAwareView {
+  private var points: [HistoryPoint] = []
+  private var seconds: Double = 60
+  private var showsSecondSeries = false
 
   private var scale: Double = 1
 
   func update(
-    points: [HistoryPoint], seconds: Double, showsSecondSeries: Bool, power: Bool,
-    bits: Bool
+    points: [HistoryPoint], seconds: Double, showsSecondSeries: Bool, power: Bool
   ) {
     self.points = points
     self.seconds = seconds
     self.showsSecondSeries = showsSecondSeries
-    self.power = power
-    self.bits = bits
     let snapshot = PanelChartGeometry.peak(
       points: points, seconds: seconds, showsSecondSeries: showsSecondSeries, power: power)
     scale = snapshot.scale
@@ -152,11 +147,6 @@ final class ChartPlotView: NSView {
       ).fill()
     }
   }
-
-  override func viewDidChangeEffectiveAppearance() {
-    super.viewDidChangeEffectiveAppearance()
-    needsDisplay = true
-  }
 }
 
 final class HistoryChartView: NSView {
@@ -167,10 +157,6 @@ final class HistoryChartView: NSView {
   private let startLabel = makeLabel("", font: PanelPalette.text(9), color: .secondaryLabelColor)
   private let endLabel = makeLabel("现在", font: PanelPalette.text(9), color: .secondaryLabelColor)
   private let power: Bool
-  private var points: [HistoryPoint] = []
-  private var seconds: Double = 60
-  private var showsSecondSeries = false
-  private var bits = false
 
   init(power: Bool) {
     self.power = power
@@ -208,15 +194,10 @@ final class HistoryChartView: NSView {
   required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
   func update(points: [HistoryPoint], seconds: Double, showsSecondSeries: Bool, bits: Bool) {
-    self.points = points
-    self.seconds = seconds
-    self.showsSecondSeries = showsSecondSeries
-    self.bits = bits
     plot.update(
-      points: points, seconds: seconds, showsSecondSeries: showsSecondSeries, power: power,
-      bits: bits)
+      points: points, seconds: seconds, showsSecondSeries: showsSecondSeries, power: power)
 
-    buildLegendIfNeeded()
+    buildLegendIfNeeded(showsSecondSeries: showsSecondSeries)
     let snapshot = PanelChartGeometry.peak(
       points: points, seconds: seconds, showsSecondSeries: showsSecondSeries, power: power)
     peakLabel.stringValue =
@@ -226,7 +207,7 @@ final class HistoryChartView: NSView {
     setAccessibilityValue(peakLabel.stringValue)
   }
 
-  private func buildLegendIfNeeded() {
+  private func buildLegendIfNeeded(showsSecondSeries: Bool) {
     guard showsSecondSeries, legendRow.arrangedSubviews.isEmpty else {
       if !showsSecondSeries { legendRow.isHidden = true }
       return

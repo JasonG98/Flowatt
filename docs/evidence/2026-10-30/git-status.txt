@@ -1,0 +1,41 @@
+ M App/AppKitSettings/FanControlSection.swift
+ M App/AppKitSettings/FanControlStatusText.swift
+ M App/AppKitSettings/FanSetupSheetController.swift
+ M App/AppKitSettings/Pages/AboutSettingsPage.swift
+ M App/AppKitSettings/SettingsComponents.swift
+ M App/Services/AppModel.swift
+ M App/Services/FanControlModel.swift
+ M App/Services/HelperClient.swift
+ M App/Services/LoginItemController.swift
+ M App/Support/NetworkStatusImage.swift
+ M App/Support/Panel/BatteryRingView.swift
+ M App/Support/Panel/FanViews.swift
+ M App/Support/Panel/NetworkPanelViewController.swift
+ M App/Support/Panel/PanelChartViews.swift
+ M App/Support/Panel/PanelChrome.swift
+ M App/Support/Panel/PanelContentViewController.swift
+ M App/Support/Panel/PanelPalette.swift
+ M App/Support/Panel/PanelRows.swift
+ M App/Support/Panel/PowerPanelViewController.swift
+ M App/Support/PowerStatusImage.swift
+ M Packages/FlowattCore/DisplayFormat.swift
+ M Packages/FlowattPlatform/BatterySource.swift
+ M Packages/FlowattPlatform/FanSMCHardware.swift
+ M Packages/FlowattPlatform/SMCClient.swift
+ M README.md
+ M Tests/FlowattAppTests/ServiceLifecycleTests.swift
+ M Tests/FlowattCoreTests/DisplayFormatTests.swift
+ M "docs/Flowatt \302\267 \347\263\273\347\273\237\346\236\266\346\236\204\350\256\276\350\256\241.md"
+ M "docs/adr/001-\345\256\236\346\226\275\345\237\272\347\272\277.md"
+ M "docs/adr/002-\346\236\201\350\207\264\346\200\247\350\203\275\344\270\216AppKit\351\207\215\346\236\204.md"
+ M "docs/\345\256\241\346\237\245\346\212\245\345\221\212-2026-10-29.md"
+ M "docs/\346\200\247\350\203\275\344\274\230\345\214\226\346\226\271\346\241\210-2026-10-29.md"
+ M "docs/\346\225\260\346\215\256\346\272\220\344\270\216\347\241\254\344\273\266\346\216\245\345\217\243\350\247\204\346\240\274.md"
+ M "docs/\350\275\273\351\207\217 Mac \350\217\234\345\215\225\346\240\217\347\233\221\346\216\247\345\267\245\345\205\267 \302\267 \351\234\200\346\261\202\346\226\207\346\241\243.md"
+ M "docs/\351\252\214\346\224\266\350\256\260\345\275\225.md"
+ M script/check.sh
+?? App/Support/AppKitSupport.swift
+?? Tests/FlowattPlatformTests/BatterySourceTests.swift
+?? Tests/FlowattPlatformTests/FanSMCHardwareTests.swift
+?? docs/evidence/
+?? "docs/\347\256\200\345\214\226\350\256\260\345\275\225-2026-10-30.md"

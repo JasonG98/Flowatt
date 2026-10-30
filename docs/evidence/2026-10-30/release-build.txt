@@ -1,0 +1,17 @@
+# swift build --disable-sandbox -c release
+# generated: 2026-10-30 10:52:08 +0800
+warning: /Users/halo/Library/org.swift.swiftpm/configuration is not accessible or not writable, disabling user-level cache features.
+warning: /Users/halo/Library/org.swift.swiftpm/security is not accessible or not writable, disabling user-level cache features.
+warning: /Users/halo/Library/Caches/org.swift.swiftpm is not accessible or not writable, disabling user-level cache features.
+warning: 'flowatt': failed storing manifest for 'flowatt' in cache: attempt to write a readonly database
+Building for production...
+Build complete! (0.35秒)
+exit=0
+warning: /Users/halo/Library/org.swift.swiftpm/configuration is not accessible or not writable, disabling user-level cache features.
+warning: /Users/halo/Library/org.swift.swiftpm/security is not accessible or not writable, disabling user-level cache features.
+warning: /Users/halo/Library/Caches/org.swift.swiftpm is not accessible or not writable, disabling user-level cache features.
+# bin path: /Users/halo/02.Work/dev/Flowatt/.build/out/Products/Release
+-rwxr-xr-x@ 1 halo  staff  1303528 Oct 30 10:47 /Users/halo/02.Work/dev/Flowatt/.build/out/Products/Release/Flowatt
+-rwxr-xr-x@ 1 halo  staff   500496 Oct 30 10:47 /Users/halo/02.Work/dev/Flowatt/.build/out/Products/Release/FlowattHelper
+# otool -L Flowatt | grep -i swiftui (expect no output)
+grep_exit=1

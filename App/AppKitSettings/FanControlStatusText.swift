@@ -2,7 +2,7 @@ import FlowattCore
 import ServiceManagement
 
 /// Pure fan status text, independent of AppKit and of the model's mutable state.
-/// Shared by the settings window now and by the AppKit panels in Phase B2.
+/// Shared by the settings window and the AppKit detail panels.
 enum FanControlStatusText {
   static func text(
     waitingForApproval: Bool, phase: FanPhase, hasError: Bool,

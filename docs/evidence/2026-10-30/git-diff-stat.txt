@@ -1,0 +1,27 @@
+ App/AppKitSettings/FanControlSection.swift         |  55 ++++------
+ App/AppKitSettings/FanControlStatusText.swift      |   2 +-
+ App/AppKitSettings/FanSetupSheetController.swift   |  69 ++++--------
+ App/AppKitSettings/Pages/AboutSettingsPage.swift   |  30 +++---
+ App/AppKitSettings/SettingsComponents.swift        |  72 ++++---------
+ App/Services/AppModel.swift                        |   4 +-
+ App/Services/FanControlModel.swift                 | 120 ++++++++++++++-------
+ App/Services/HelperClient.swift                    |  23 +++-
+ App/Services/LoginItemController.swift             |  24 +----
+ App/Support/NetworkStatusImage.swift               |  27 +----
+ App/Support/Panel/BatteryRingView.swift            |   7 +-
+ App/Support/Panel/FanViews.swift                   |  31 +-----
+ App/Support/Panel/NetworkPanelViewController.swift |  57 +++-------
+ App/Support/Panel/PanelChartViews.swift            |  37 ++-----
+ App/Support/Panel/PanelChrome.swift                |  95 ++++++++--------
+ App/Support/Panel/PanelContentViewController.swift |   2 -
+ App/Support/Panel/PanelPalette.swift               | 106 +-----------------
+ App/Support/Panel/PanelRows.swift                  |  19 ++--
+ App/Support/Panel/PowerPanelViewController.swift   |  20 +---
+ App/Support/PowerStatusImage.swift                 |  27 +----
+ Packages/FlowattCore/DisplayFormat.swift           |  70 +++++++-----
+ Packages/FlowattPlatform/BatterySource.swift       |   9 +-
+ Packages/FlowattPlatform/FanSMCHardware.swift      |  55 +++++++---
+ Packages/FlowattPlatform/SMCClient.swift           |  33 +++++-
+ Tests/FlowattAppTests/ServiceLifecycleTests.swift  | 117 +++++++++++++++++++-
+ Tests/FlowattCoreTests/DisplayFormatTests.swift    |  31 ++++++
+ 26 files changed, 542 insertions(+), 600 deletions(-)

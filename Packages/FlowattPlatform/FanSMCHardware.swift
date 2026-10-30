@@ -3,8 +3,16 @@ import FlowattCore
 import Foundation
 
 public final class FanSMCHardware: FanHardware, Sendable {
-  private let smc: SMCClient
-  public init(smc: SMCClient = SMCClient()) { self.smc = smc }
+  private let smc: any SMCWriteSource
+  private let canWrite: @Sendable () -> Bool
+  public init(smc: SMCClient = SMCClient()) {
+    self.smc = smc
+    canWrite = { geteuid() == 0 }
+  }
+  init(source: any SMCWriteSource, canWrite: @escaping @Sendable () -> Bool = { true }) {
+    self.smc = source
+    self.canWrite = canWrite
+  }
   public func fans() throws -> [FanSample] {
     let count = try fanCount()
     return try (0..<count).map { id in
@@ -14,8 +22,8 @@ public final class FanSMCHardware: FanHardware, Sendable {
       guard (0...20000).contains(current), (0...20000).contains(minimum),
         (1...20000).contains(maximum), minimum <= maximum
       else { throw HardwareError("风扇转速范围无效") }
-      let mode = (try? value(modeKey(id))).map(Int.init)
-      return FanSample(id: id, current: current, minimum: minimum, maximum: maximum, mode: mode)
+      return FanSample(
+        id: id, current: current, minimum: minimum, maximum: maximum, mode: mode(id))
     }
   }
 
@@ -38,9 +46,12 @@ public final class FanSMCHardware: FanHardware, Sendable {
         try smc.write(modeKey(fan.id), value: 1)
       }
     } catch {
-      // One bounded attempt per watchdog tick; no sleeps that could delay restoration.
-      if let unlock = try? smc.read("Ftst"), unlock.type == "ui8 ", unlock.bytes.count == 1 {
-        try smc.write("Ftst", value: 1)
+      // One bounded unlock attempt; the original write error remains the reported failure and
+      // the caller keeps retrying within the bounded enable window.
+      if let unlock = try? smc.readIfPresent("Ftst"), unlock.type == "ui8 ",
+        unlock.bytes.count == 1
+      {
+        try? smc.write("Ftst", value: 1)
       }
       throw error
     }
@@ -66,12 +77,16 @@ public final class FanSMCHardware: FanHardware, Sendable {
         if mode != 0 && mode != 3 { try smc.write(key, value: 0) }
       } catch { errors.append(error.localizedDescription) }
     }
-    if let unlock = try? smc.read("Ftst"), unlock.value != 0 {
-      do {
-        try smc.write("Ftst", value: 0)
-        if try smc.read("Ftst").value != 0 { errors.append("Ftst 自动控制尚未确认") }
-      } catch { errors.append(error.localizedDescription) }
-    }
+    // An absent Ftst is fine; a failed read leaves the unlock flag unknown, so restoration
+    // must stay unconfirmed instead of reporting success.
+    do {
+      if let unlock = try smc.readIfPresent("Ftst") {
+        if unlock.value != 0 {
+          try smc.write("Ftst", value: 0)
+          if try smc.read("Ftst").value != 0 { errors.append("Ftst 自动控制尚未确认") }
+        }
+      }
+    } catch { errors.append(error.localizedDescription) }
     for id in 0..<count {
       do {
         let mode = try value(modeKey(id))
@@ -85,16 +100,24 @@ public final class FanSMCHardware: FanHardware, Sendable {
     guard count.rounded() == count, (0...10).contains(count) else { throw HardwareError("风扇数量无效") }
     return Int(count)
   }
+  /// Only an absent F{n}md may fall back to F{n}Md; a failed read must surface as an error.
   private func modeKey(_ id: Int) throws -> String {
-    if (try? smc.read("F\(id)md")) != nil { return "F\(id)md" }
-    _ = try smc.read("F\(id)Md")
+    if try smc.readIfPresent("F\(id)md") != nil { return "F\(id)md" }
     return "F\(id)Md"
+  }
+  /// Best effort: a fan without a readable mode still reports its speeds. The bounded Int
+  /// conversion keeps a corrupt SMC type from trapping the helper.
+  private func mode(_ id: Int) -> Int? {
+    guard let key = try? modeKey(id), let value = try? value(key), (0...3).contains(value) else {
+      return nil
+    }
+    return Int(value)
   }
   private func value(_ key: String) throws -> Double {
     guard let value = try smc.read(key).value else { throw HardwareError("SMC \(key) 类型不支持") }
     return value
   }
   private func requireRoot() throws {
-    if geteuid() != 0 { throw HardwareError("风扇写入需要已授权的 helper") }
+    if !canWrite() { throw HardwareError("风扇写入需要已授权的 helper") }
   }
 }

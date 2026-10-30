@@ -30,29 +30,23 @@ final class MetricRowView: NSView {
 }
 
 final class InstrumentCellView: NSView {
-  private let titleLabel: NSTextField
   private let valueLabel: NSTextField
-  private let symbolView: NSImageView?
 
   init(title: String, value: String = "—", symbol: String? = nil) {
-    titleLabel = makeLabel(title, font: PanelPalette.text(10), color: .secondaryLabelColor)
     valueLabel = makeLabel(value, font: PanelPalette.number(21, strong: true))
-    if let symbol {
-      symbolView = makeSymbolView(symbol, pointSize: 10, color: .secondaryLabelColor)
-    } else {
-      symbolView = nil
-    }
     super.init(frame: .zero)
     translatesAutoresizingMaskIntoConstraints = false
     let titleRow = makeHStack(spacing: 4)
-    if let symbolView {
+    if let symbol {
+      let symbolView = makeSymbolView(symbol, pointSize: 10, color: .secondaryLabelColor)
       addRow(symbolView, to: titleRow)
       NSLayoutConstraint.activate([
         symbolView.widthAnchor.constraint(equalToConstant: 12),
         symbolView.heightAnchor.constraint(equalToConstant: 12),
       ])
     }
-    addRow(titleLabel, to: titleRow)
+    addRow(
+      makeLabel(title, font: PanelPalette.text(10), color: .secondaryLabelColor), to: titleRow)
     let stack = makeVStack(spacing: 3)
     addFill(titleRow, to: stack)
     addFill(valueLabel, to: stack)
@@ -62,8 +56,7 @@ final class InstrumentCellView: NSView {
 
   required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-  func update(title: String? = nil, value: String) {
-    if let title { titleLabel.stringValue = title }
+  func update(value: String) {
     valueLabel.stringValue = value
   }
 }
@@ -139,7 +132,7 @@ final class QuietButton: NSButton {
     super.init(frame: .zero)
     self.title = title
     font = PanelPalette.text(11)
-    image = PanelPalette.symbol(symbol, pointSize: 11)
+    image = makeSymbolImage(symbol, pointSize: 11)
     imagePosition = .imageLeading
     imageHugsTitle = true
     isBordered = false

@@ -1,0 +1,85 @@
+# S1 (DisplayFormat half-up) + N2 (PanelChrome divider) + N1 (MetricRowView) verification
+# generated: 2026-10-30 10:52:07 +0800
+
+## S1: new Core test
+44:@Test func detailFormattingRoundsDecimallyHalfUp() {
+45-  // The shared engine rounds with `.rounded()` (half away from zero); the old printf path
+46-  // rounded binary half-even. These five labels differ by one in the last digit; every other
+47-  // sampled value and the whole statusRate surface stayed identical.
+48-  #expect(DisplayFormat.rate(0.5) == "1 B/s")
+49-  #expect(DisplayFormat.rate(1_150) == "1.2 KB/s")
+50-  #expect(DisplayFormat.rate(124_500) == "125 KB/s")
+51-  #expect(DisplayFormat.rate(99_950) == "100 KB/s")
+52-  #expect(DisplayFormat.bytes(1_150) == "1.2 KB")
+53-  #expect(DisplayFormat.statusRate(1_150) == "1.15 KB/s")
+54-}
+
+## S1: scaled doc comment
+38-  /// The single scale → round → re-scale engine behind every byte/rate label. Rounding is
+39-  /// applied after choosing decimals from the current unit and repeated whenever it crosses
+40-  /// into the next unit, so a label can never grow a fourth digit ("1000 KB/s"). Rounding is
+41:  /// decimal half-up (`.rounded()`, away from zero); the previous printf path rounded binary
+42-  /// half-even, so a few detail labels shift by one in the last digit (locked by tests). The
+43-  /// menu-bar `statusRate` output is unchanged.
+44-  private static func scaled(
+
+## N2: PanelDividerView
+235:final class PanelDividerView: AppearanceAwareView {
+236-  /// `height` is the only height constraint this view installs; callers that need a taller
+237-  /// divider (vertical column separators) pass it here instead of adding a second one.
+238-  init(height: CGFloat = 1) {
+239-    super.init(frame: .zero)
+240-    wantsLayer = true
+241-    heightAnchor.constraint(equalToConstant: height).isActive = true
+242-    applyLayerColors()
+243-  }
+244-
+245-  required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+246-
+247-  override func applyLayerColors() {
+248-    applyResolvedLayerColors(background: .separatorColor)
+249-  }
+
+## N2: makeDividerColumn
+253:func makeDividerColumn(height: CGFloat = 44) -> NSView {
+254-  let column = makeVStack(spacing: 0)
+255-  let divider = PanelDividerView(height: height)
+256-  divider.widthAnchor.constraint(equalToConstant: 1).isActive = true
+257-  return addRow(divider, to: column)
+258-}
+259-
+260-/// Rounded inner card used by the detail panels: 14 pt radius, 0.5 pt border and the shared
+
+## N2: call sites
+App/Support/Panel/PanelChrome.swift:253:func makeDividerColumn(height: CGFloat = 44) -> NSView {
+App/Support/Panel/PanelChrome.swift:255:  let divider = PanelDividerView(height: height)
+App/Support/Panel/NetworkPanelViewController.swift:104:    addRow(makeDividerColumn(height: 44), to: rateRow)
+App/Support/Panel/PowerPanelViewController.swift:27:  private let heatDivider = PanelDividerView()
+App/Support/Panel/PowerPanelViewController.swift:50:    addFill(PanelDividerView(), to: content)
+App/Support/Panel/PowerPanelViewController.swift:57:    let cellsDivider = makeDividerColumn(height: 30)
+App/Support/Panel/PowerPanelViewController.swift:68:    addRow(makeDividerColumn(height: 12), to: healthCycleRow)
+App/Support/Panel/PanelRows.swift:227:    addFill(PanelDividerView(), to: stack)
+
+## N2: divider height constraints (expect only PanelDividerView init)
+App/Support/Panel/PanelChrome.swift:241:    heightAnchor.constraint(equalToConstant: height).isActive = true
+
+## N2: heights passed by callers
+App/Support/Panel/PanelChrome.swift:253:func makeDividerColumn(height: CGFloat = 44) -> NSView {
+App/Support/Panel/NetworkPanelViewController.swift:104:    addRow(makeDividerColumn(height: 44), to: rateRow)
+App/Support/Panel/PowerPanelViewController.swift:57:    let cellsDivider = makeDividerColumn(height: 30)
+App/Support/Panel/PowerPanelViewController.swift:68:    addRow(makeDividerColumn(height: 12), to: healthCycleRow)
+
+## N1: MetricRowView.update signature (title retained)
+26:  func update(title: String? = nil, value: String) {
+27-    if let title { titleLabel.stringValue = title }
+28-    valueLabel.stringValue = value
+29-  }
+
+## N1: dynamic title at PowerPanelViewController
+      value: battery?.watts.map { ($0 > 0 ? "+" : "") + DisplayFormat.watts($0) } ?? "—")
+
+    remainingRow.update(
+      title: battery?.state == .charging ? "预计充满" : "预计剩余",
+      value: battery?.minutesRemaining.map { "\($0 / 60) 小时 \($0 % 60) 分钟" } ?? "—")
+    adapterRow.update(title: nil, value: adapterText(battery))
+    voltageRow.update(title: nil, value: voltageAndCurrent(battery))

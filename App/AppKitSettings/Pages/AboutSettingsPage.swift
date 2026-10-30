@@ -24,29 +24,27 @@ final class AboutSettingsPage: SettingsPageController {
     let versionLabel = NSTextField(labelWithString: "版本 \(version) (\(build))")
     versionLabel.font = .systemFont(ofSize: 12)
     versionLabel.textColor = .secondaryLabelColor
-    let titleColumn = NSStackView(views: [name, versionLabel])
-    titleColumn.orientation = .vertical
-    titleColumn.alignment = .leading
-    titleColumn.spacing = 5
-    let header = NSStackView(views: [icon, titleColumn])
-    header.orientation = .horizontal
-    header.alignment = .centerY
-    header.spacing = 14
+    let titleColumn = makeVStack(spacing: 5)
+    addRow(name, to: titleColumn)
+    addRow(versionLabel, to: titleColumn)
+    let header = makeHStack(spacing: 14)
+    addRow(icon, to: header)
+    addRow(titleColumn, to: header)
     addToColumn(header, scaffold: scaffold)
 
     addToColumn(SettingsUI.note("无账号、无遥测，不保存监控历史。"), scaffold: scaffold)
     addToColumn(SettingsUI.separator(), scaffold: scaffold)
 
-    let links = NSStackView(views: [
-      SettingsUI.caption("MIT License"),
-      linkButton("开源仓库", action: #selector(openRepository)),
+    let links = makeVStack(spacing: 12)
+    addRow(SettingsUI.caption("MIT License"), to: links)
+    addRow(linkButton("开源仓库", action: #selector(openRepository)), to: links)
+    addRow(
       linkButton("SMC 接口参考：Stats · Serhiy Mytrovtsiy", action: #selector(openStats)),
+      to: links)
+    addRow(
       SettingsUI.button("许可证与致谢", target: self, action: #selector(openNotices)),
-      SettingsUI.caption("© 2026 Flowatt contributors"),
-    ])
-    links.orientation = .vertical
-    links.alignment = .leading
-    links.spacing = 12
+      to: links)
+    addRow(SettingsUI.caption("© 2026 Flowatt contributors"), to: links)
     addToColumn(links, scaffold: scaffold)
     view = scaffold.view
   }
