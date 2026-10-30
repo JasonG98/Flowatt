@@ -12,11 +12,10 @@ import os
   }
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
   private let model = AppModel()
   private var status: StatusItemController?
-  private var settingsWindow: NSWindow?
-  private let settingsNavigation = SettingsNavigation()
+  private var settingsWindowController: AppKitSettingsWindowController?
   private let logger = Logger(subsystem: "io.flowatt.app", category: "lifecycle")
   func applicationDidFinishLaunching(_ notification: Notification) {
     installMainMenu()
@@ -27,7 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     model.onOpenFanSetup = { [weak self] in
       guard let self else { return }
       showPreferences(section: .power)
-      settingsNavigation.showsFanSetup = true
+      settingsWindowController?.presentFanSetupSheet()
     }
     model.onStatusChange = { [weak status] in status?.update() }
     status.update()
@@ -72,40 +71,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     status?.closePanel()
     model.refreshServices()
     model.refreshInterfaces()
-    settingsNavigation.selection = section
-    if settingsWindow == nil {
-      settingsWindow = makeWindow(
-        title: "Flowatt", view: SettingsWindowView(model: model, navigation: settingsNavigation))
+    if settingsWindowController == nil {
+      let controller = AppKitSettingsWindowController(model: model)
+      controller.onClose = { [weak self] in self?.settingsWindowController = nil }
+      settingsWindowController = controller
     }
+    settingsWindowController?.show(section: section)
     NSApp.activate()
-    settingsWindow?.makeKeyAndOrderFront(nil)
-  }
-  private func makeWindow<Content: View>(title: String, view: Content) -> NSWindow {
-    let controller = NSHostingController(rootView: view)
-    // Let NavigationSplitView provide the native title and sidebar toolbar.
-    controller.sceneBridgingOptions = .all
-    // The window owns its minimum size. A root SwiftUI minimum can become the
-    // detail column's minimum while collapsed and force growth on expansion.
-    controller.sizingOptions = []
-    let window = NSWindow(contentViewController: controller)
-    window.title = title
-    window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
-    window.toolbarStyle = .unified
-    window.contentMinSize = NSSize(width: 660, height: 400)
-    window.setContentSize(NSSize(width: 720, height: 440))
-    window.isReleasedWhenClosed = false
-    window.isRestorable = false
-    window.delegate = self
-    window.center()
-    return window
-  }
-  func windowWillClose(_ notification: Notification) {
-    guard let window = notification.object as? NSWindow else { return }
-    window.contentViewController = nil
-    if window === settingsWindow {
-      settingsNavigation.showsFanSetup = false
-      settingsWindow = nil
-    }
   }
   private func installMainMenu() {
     let menu = NSMenu()
@@ -131,14 +103,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     power.target = self
     windowMenu.addItem(power)
     windowMenu.addItem(.separator())
+    let sidebar = NSMenuItem(
+      title: "切换边栏", action: #selector(toggleSettingsSidebar), keyEquivalent: "s")
+    sidebar.keyEquivalentModifierMask = [.command, .control]
+    sidebar.target = self
+    windowMenu.addItem(sidebar)
+    windowMenu.addItem(.separator())
     windowMenu.addItem(
       withTitle: "关闭", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
     windowItem.submenu = windowMenu
     menu.addItem(windowItem)
     NSApp.mainMenu = menu
   }
+  func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+    if menuItem.action == #selector(toggleSettingsSidebar) {
+      return settingsWindowController?.isShowing == true
+    }
+    return true
+  }
   @objc private func settingsAction() { showSettings() }
   @objc private func aboutAction() { showAbout() }
+  @objc private func toggleSettingsSidebar() { settingsWindowController?.toggleSidebar() }
   @objc private func networkAction() { status?.showDetails(.network) }
   @objc private func powerAction() { status?.showDetails(.power) }
   @objc private func willSleep() {
