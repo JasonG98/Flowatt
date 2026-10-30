@@ -1,6 +1,6 @@
 # Flowatt
 
-轻量 macOS 菜单栏网速与功率监控。Swift + SwiftUI + AppKit，零第三方依赖、零遥测。
+轻量 macOS 菜单栏网速与功率监控。Swift + AppKit（NSStatusItem / NSPanel / NSGlassEffectView），零第三方依赖、零遥测。
 
 需要 **Apple Silicon、macOS 27、Xcode 27.1 / Swift 6.4**。
 

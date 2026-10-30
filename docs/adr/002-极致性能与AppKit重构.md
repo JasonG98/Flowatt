@@ -1,6 +1,6 @@
 # ADR 002 · 极致性能与 AppKit 重构
 
-2026-10-30 · 已接受（用户决策）
+2026-10-30 · 已实施（Phase A–C 完成；用户决策）
 
 ## 背景
 
@@ -43,3 +43,20 @@
 - [性能优化方案](../性能优化方案-2026-10-29.md)（含 §11 极致阶段测量、§12 决策与实施计划）
 - [审查报告](../审查报告-2026-10-29.md)
 - [验收记录](../验收记录.md)
+
+
+## 实施结果（2026-10-30）
+
+- **Phase A（自适应刷新 + D 渲染）**：提交 `98a15b8`。Release 同窗 A/B（`bfa8830` vs 改后）：idle CPU **2.08% → 1.17%（−44%）**，`_updateReplicants` 采样 −70%；footprint 均 17 MB。
+- **Phase B1（AppKit 设置窗口）**：提交 `424468d`。`App/AppKitSettings` 1,478 行，删除 SwiftUI 设置 510 行；Release footprint idle 17 / 打开设置 31–32 / 关闭+40s **30 MB**（原 37–38）；测试 70 项；窗口 720×440、`--settings`/reopen 正常。
+- **Phase B2（AppKit 面板，移除 SwiftUI）**：`App/Support/Panel` 1,840 行，`MenuBarPanel` 改 `contentViewController` 宿主，删除 `App/Views` 7 个 SwiftUI 文件（−662 行），`Package.swift` 移除 SwiftUI；`otool -L` 确认不再链接 SwiftUI；测试 **79 项**全绿、format lint 0。
+  - Release footprint：idle **16–17 MB**；网络面板首开 28（保持 28–32）、关闭+40s **29 MB**；功率面板首开 30（保持 31）、关闭+40s **31 MB**。
+  - 面板打开时 CPU（top 稳态）：网络 **1.43%**、功率 **1.20%**（同口径优化前 2.1%/4.9%）。
+  - 面板尺寸：网络 380×534（目标 535，−1）、功率 380×733（734，−1）。
+- **Phase C（清理/复测）**：启动 `open→ready` 三次 0.193–0.205 s；strip 后 Release 包体估算 **1,664,384 B（≈1.59 MiB）**（SwiftUI 移除后主可执行体 strip 后 743,584 B，原 902,672 B；图标已无损重压）；无 SwiftUI 链接。
+- **未达/调整**：使用后 footprint 约 29–31 MB，未达到最初 aspirational 的 24–28 MB（需进一步内容优化）；ADB 目标按实测修正为"B1 ≤31 MB / B2 后约 29–31 MB"。
+- **仍未验证**：VoiceOver 全量走查、真实键盘 Tab 顺序（本机全键盘控制关闭）、系统级 Reduce Transparency/Increase Contrast 切换、真实外部点击、多屏/刘海/全屏 Space、面板 24 h 内存趋势、签名构建+已授权 helper 的绝对 CPU、风扇硬件与签名授权验收。不得以本 ADR 的软件测量替代这些验收。
+
+### 回退
+
+每阶段独立提交：`98a15b8` → `424468d` → Phase B2 提交。若某阶段 A/B/UI 不达预期，回退该阶段提交（见性能优化方案 §12.2）。

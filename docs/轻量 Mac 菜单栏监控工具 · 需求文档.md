@@ -50,7 +50,7 @@
 
 - 机型：Apple Silicon 的 MacBook（有电池）。无风扇机型（如 MacBook Air）自动隐藏风扇区域
 - 系统：macOS 27，不要求兼容更早系统（特权 helper 使用 SMAppService 注册）
-- 技术栈：Swift + SwiftUI + AppKit（NSStatusItem、NSPopover），零第三方依赖
+- 技术栈：Swift + AppKit（NSStatusItem、NSPanel、NSGlassEffectView；2026-10-30 起界面全部 AppKit，无 SwiftUI 依赖），零第三方依赖
 - 形态：菜单栏常驻 App，无 Dock 图标（LSUIElement）
 
 ## 5. 功能需求
@@ -66,7 +66,7 @@
 - G-5（P0）默认使用紧凑布局，固定状态栏宽度，收紧内部留白；不再提供单独的“紧凑菜单栏”开关
 
 * G-6（P0）视觉风格：面板和窗口使用 macOS 的 Liquid Glass（液态玻璃）材质，观感对齐系统 Wi-Fi、控制中心等菜单栏面板：圆角、半透明玻璃背景、分组内容块、顶部标题行、底部入口行；开关行（如风扇开关）样式与控制中心里的开关一致
-* G-7（P0）实现上优先使用系统控件和系统提供的玻璃接口（SwiftUI 的 glassEffect、AppKit 的 NSGlassEffectView，以 macOS 27 SDK 为准），不自绘背景和高光，让外观自动跟随系统
+* G-7（P0）实现上优先使用系统控件和系统提供的玻璃接口（NSGlassEffectView / NSGlassEffectContainerView；2026-10-30 起全部使用 AppKit 实现），不自绘背景和高光，让外观自动跟随系统
 * G-8（P0）遵循系统辅助功能设置：开启“降低透明度”或“增强对比度”时，自动退化为不透明背景，保证文字清晰
 
 ### 5.2 网速
@@ -180,7 +180,7 @@
 架构：
 
 - 采样层：`NetworkSampler`、`PowerSampler`、`FanService`，各自独立，放在后台队列
-- 展示层：SwiftUI 视图 + ObservableObject，状态栏用 NSStatusItem
+- 展示层：AppKit NSViewController/NSView + @Observable 模型（经 ObservationRefresher 刷新），状态栏用 NSStatusItem
 - 两个 target：主 App 和特权 helper
 - 单元测试覆盖：速率计算、字节计数回绕、功率符号判断、风扇恢复逻辑
 

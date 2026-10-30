@@ -1,5 +1,4 @@
 import AppKit
-import SwiftUI
 import os
 
 @main struct FlowattApp {

@@ -1,5 +1,4 @@
 import AppKit
-import SwiftUI
 
 private final class FloatingPanel: NSPanel {
   override var canBecomeKey: Bool { true }
@@ -7,6 +6,17 @@ private final class FloatingPanel: NSPanel {
   override func cancelOperation(_ sender: Any?) { dismiss?() }
 }
 
+/// Menu-bar detail panel host.
+///
+/// Phase B2 replaced the SwiftUI `NSHostingView` with AppKit content controllers:
+/// - content: `panel.contentViewController = controller` instead of `panel.contentView = hosting`;
+/// - sizing: `controller.onContentSizeChange` + `view.fittingSize` instead of
+///   `NSHostingView.fittingSize` + SwiftUI `.onGeometryChange`;
+/// - refresh: the controllers observe the model through `ObservationRefresher`, so the panel
+///   content update path is independent of the menu-bar `onStatusChange` callback.
+///
+/// Panel placement, dismissal (outside click / Esc / screen change) and the key-window behavior
+/// are unchanged from the SwiftUI implementation.
 final class MenuBarPanel {
   private var panel: FloatingPanel?
   private var globalMonitor: Any?
@@ -14,6 +24,7 @@ final class MenuBarPanel {
   private weak var anchor: NSStatusBarButton?
   private let model: AppModel
   private var presentationTask: Task<Void, Never>?
+  private weak var contentController: PanelContentViewController?
   var isOpen: Bool { panel?.isVisible == true || presentationTask != nil }
   init(model: AppModel) { self.model = model }
 
@@ -43,23 +54,13 @@ final class MenuBarPanel {
     kind: PanelKind, settings: @escaping () -> Void,
     about: @escaping () -> Void, quit: @escaping () -> Void
   ) {
-    let root = PanelSurface {
-      VStack(spacing: 12) {
-        Group {
-          if kind == .network {
-            NetworkPanel(model: self.model)
-          } else {
-            PowerPanel(model: self.model)
-          }
-        }
-        PanelFooter(settings: settings, about: about, quit: quit)
-      }.padding(18).frame(width: PanelMetrics.width).fixedSize(horizontal: false, vertical: true)
-        .font(FlowattStyle.text()).tint(FlowattStyle.energy)
-    }
-    .onGeometryChange(for: CGSize.self) { proxy in
-      proxy.size
-    } action: { [weak self] size in
-      self?.resize(to: size)
+    let actions = PanelActions(settings: settings, about: about, quit: quit)
+    let controller: PanelContentViewController
+    switch kind {
+    case .network:
+      controller = NetworkPanelViewController(model: model, actions: actions)
+    case .power:
+      controller = PowerPanelViewController(model: model, actions: actions)
     }
     let panel = FloatingPanel(
       contentRect: NSRect(x: 0, y: 0, width: PanelMetrics.width, height: 1),
@@ -70,18 +71,20 @@ final class MenuBarPanel {
     panel.level = .popUpMenu
     panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
     panel.isReleasedWhenClosed = false
-    let hosting = NSHostingView(rootView: root)
-    // Clip the AppKit backing surface as well as shaping the SwiftUI glass;
-    // otherwise its rectangular corners can remain visible behind the glass.
-    hosting.wantsLayer = true
-    hosting.layer?.cornerRadius = PanelMetrics.cornerRadius
-    hosting.layer?.cornerCurve = .continuous
-    hosting.layer?.masksToBounds = true
-    panel.contentView = hosting
+    panel.contentViewController = controller
     panel.dismiss = { [weak self] in self?.close() }
     self.panel = panel
-    resize(to: hosting.fittingSize)
+    contentController = controller
+    controller.onContentSizeChange = { [weak self] size in self?.resize(to: size) }
+    controller.panelRefresh()
+    resize(to: controller.view.fittingSize)
     panel.makeKeyAndOrderFront(nil)
+    // Tab traversal uses AppKit's automatic key view loop; seed the first control so keyboard
+    // users can tab through the footer/controls, but only when the system supports it.
+    if NSApp.isFullKeyboardAccessEnabled, let focus = controller.initialFocusView {
+      panel.makeFirstResponder(focus)
+    }
+    controller.startRefreshing()
   }
 
   private func installDismissMonitors() {
@@ -108,7 +111,8 @@ final class MenuBarPanel {
       return handled ? nil : event
     }
   }
-  private func resize(to size: CGSize) {
+
+  private func resize(to size: NSSize) {
     guard let panel, let button = anchor, let window = button.window, size.height > 1 else {
       return
     }
@@ -123,11 +127,11 @@ final class MenuBarPanel {
     let frame = NSRect(x: x, y: y, width: width, height: height)
     if panel.frame != frame {
       panel.setFrame(frame, display: true)
-      panel.contentView?.layoutSubtreeIfNeeded()
-      // Geometry can still change for user actions such as authorization.
+      panel.contentViewController?.view.layoutSubtreeIfNeeded()
       panel.invalidateShadow()
     }
   }
+
   func close() {
     presentationTask?.cancel()
     presentationTask = nil
@@ -135,9 +139,11 @@ final class MenuBarPanel {
     if let localMonitor { NSEvent.removeMonitor(localMonitor) }
     globalMonitor = nil
     localMonitor = nil
+    contentController?.stopRefreshing()
     panel?.orderOut(nil)
-    panel?.contentView = nil
+    panel?.contentViewController = nil
     panel = nil
+    contentController = nil
     model.visiblePanel = nil
     anchor = nil
   }

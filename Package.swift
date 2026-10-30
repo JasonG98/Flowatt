@@ -27,7 +27,7 @@ let package = Package(
       name: "Flowatt", dependencies: ["FlowattCore", "FlowattShared", "FlowattPlatform"],
       path: "App", swiftSettings: [.defaultIsolation(MainActor.self)],
       linkerSettings: [
-        .linkedFramework("AppKit"), .linkedFramework("SwiftUI"),
+        .linkedFramework("AppKit"),
         .linkedFramework("ServiceManagement"),
       ]),
     .executableTarget(

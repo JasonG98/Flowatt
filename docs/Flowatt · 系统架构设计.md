@@ -2,6 +2,8 @@
 
 实施版 v0.2 · 2026-10-29 · 配套文档：需求文档、数据源与硬件接口规格、开发规范、Agent 开发指南。实施差异以 [ADR 001](adr/001-实施基线.md) 为准。
 
+> **2026-10-30 实施更新**：界面已全部改为 AppKit（状态栏/设置窗口/详情面板），移除 SwiftUI 依赖；菜单栏自适应刷新（面板/激活 1 秒、空闲 2 秒）、D 渲染与 AppKit 面板/设置的内存与 CPU 数据见 [ADR 002](adr/002-极致性能与AppKit重构.md) 与[性能优化方案](性能优化方案-2026-10-29.md)。下文保留原始架构描述；冲突处以 ADR 002 与代码为准。
+
 ## 1. 架构结论
 
 Flowatt 由两个可执行体组成，职责严格分开：
@@ -11,7 +13,7 @@ Flowatt 由两个可执行体组成，职责严格分开：
 
 其余关键决定：
 
-- 状态栏用 AppKit 的 NSStatusItem，下拉面板用 NSPanel 承载 SwiftUI，并使用 Liquid Glass；不用 SwiftUI 的 MenuBarExtra（见 ADR-1）
+- 状态栏用 AppKit 的 NSStatusItem，下拉面板用 NSPanel 承载 AppKit NSViewController，并使用 Liquid Glass（NSGlassEffectView）；不用 MenuBarExtra（见 ADR-1/ADR 002）
 - Swift 6.4、严格并发、@Observable，零第三方依赖
 - 不启用 App Sandbox，启用 Hardened Runtime，只构建 arm64
 - 业务逻辑与硬件访问分离：逻辑放进可以在命令行用 swift test 运行的 Swift Package，硬件访问藏在协议后面。agent 没有实机也能验证大部分代码
@@ -69,7 +71,7 @@ Flowatt/
 
 依赖规则（违反视为缺陷）：
 
-- FlowattCore 只依赖 Foundation，不依赖 IOKit、AppKit、SwiftUI
+- FlowattCore 只依赖 Foundation，不依赖 IOKit、AppKit
 - FlowattPlatform 依赖 Core 和 Shared，封装 sysctl、IOKit、SystemConfiguration、XPC，对外只暴露协议
 - FlowattShared 只放 XPC 协议和跨进程数据类型，保持极小
 - App 依赖以上三者；Helper 依赖 Shared 和 Platform 中的 SMC 部分
@@ -82,7 +84,7 @@ Flowatt/
 1. SamplingScheduler 每秒触发一次（功率每 2 秒），各数据源读取原始数据
 2. Core 把原始数据转成 Sendable 的值类型快照：NetworkSample、PowerSample、FanSample
 3. 快照回到 MainActor，更新 @Observable 的 Feature 模型
-4. StatusItemController 只在文字变化时更新状态栏按钮的标题；SwiftUI 面板自动刷新
+4. StatusItemController 只在呈现值变化时更新状态栏图像/无障碍属性（自适应 1s/2s）；AppKit 面板由 ObservationRefresher 观察 @Observable 模型刷新
 5. 面板没打开时，只采状态栏所需的数据；打开后才启用折线图缓冲、分网卡速率和电池明细
 
 开启最大风扇：
@@ -111,7 +113,7 @@ Flowatt/
 
 ### ADR-1 状态栏与面板：NSStatusItem + NSPanel
 
-- 原因：MenuBarExtra 不能可靠识别右键；动态增删状态栏项时用 isInserted 会触发主菜单更新循环；把会实时变化的 SwiftUI 文本放进状态栏项会塌缩成零宽度。功率和网速均使用模板 NSImage，不放 SwiftUI 视图；网速为双行，功率为基线对齐的紧凑单行。普通读数保持固定宽度，仅功率超出两位数和强制风扇标记需要额外空间；仅在显示内容变化时更新图像。原生 NSStatusBarButton 保留点击、系统着色和辅助功能标签
+- 原因：MenuBarExtra 不能可靠识别右键；动态增删状态栏项时用 isInserted 会触发主菜单更新循环；把会实时变化的文本视图直接放进状态栏项会塌缩成零宽度。功率和网速均使用预栅格化 NSImage；网速为双行，功率为基线对齐的紧凑单行。普通读数保持固定宽度，仅功率超出两位数和强制风扇标记需要额外空间；仅在显示内容变化时更新图像。原生 NSStatusBarButton 保留点击、系统着色和辅助功能标签
 - 面板：无边框、不抢焦点的 NSPanel，定位在状态栏项正下方，没有箭头，外观对齐系统 Wi-Fi 面板；需要自己实现点击外部关闭、Esc 关闭，以及全屏 App 和多显示器下的定位
 - 面板内容使用自然高度的 VStack，不包含 ScrollView；通过 onGeometryChange 将内容尺寸传回 AppKit，数据变化时沿菜单栏锚点重新定位。底部入口横排；设置和关于复用同一个 NSWindow，以显式选择状态切换内容
 - 放弃的方案：MenuBarExtra 的 window 样式（最简单，但缺右键和可编程控制）；NSPopover（带箭头，动态改尺寸不稳）
@@ -133,11 +135,11 @@ App 只发“意图 + 租约”，Helper 负责执行和维持，并随时可以
 
 ### ADR-5 Liquid Glass 的使用方式
 
-系统控件优先，它们在新 SDK 上自动获得玻璃外观。只在浮动层（面板外壳、悬浮按钮）使用 glassEffect；同一容器内的多个玻璃元素放进 GlassEffectContainer；玻璃不叠玻璃，内容区不再铺玻璃。具体接口名以 macOS 27 SDK 为准。
+系统控件优先，它们在新 SDK 上自动获得玻璃外观。只在浮动层（面板外壳）使用 `NSGlassEffectView`；同一容器内的多个玻璃元素使用 `NSGlassEffectContainerView` 合并；玻璃不叠玻璃，内容区不再铺玻璃。具体接口以 macOS 27 SDK 为准。
 
 ### ADR-6 设置与开机自启
 
-设置存 UserDefaults（SwiftUI 里用 AppStorage），开机自启用 SMAppService 的 mainApp。
+设置存 UserDefaults（AppKit 视图通过 `Preferences` 模型读写），开机自启用 SMAppService 的 mainApp。
 
 ### ADR-7 零第三方依赖
 
@@ -164,12 +166,12 @@ App 只发“意图 + 租约”，Helper 负责执行和维持，并随时可以
 
 ## 10. 性能与能耗
 
-- 全局只有一个调度器，状态栏数据每秒一次，使用带容差的定时，让系统可以合并唤醒
-- 状态栏文字只在内容变化时更新；格式化器复用，不在采样路径里反复创建
-- 面板内容在打开时才构建，关闭后释放；折线图用固定长度的环形缓冲（约 300 个点）
+- 全局只有一个调度器；网速采样默认每秒、功率默认 2 秒，使用带容差的定时；菜单栏显示自适应刷新（面板打开/App 激活 1 秒，空闲 2 秒）
+- 状态栏图像只在呈现值变化时重建（2x 位图预栅格化，快照只 blit；SF Symbol/文本属性缓存）；每次状态项更新约 1.7% CPU/项/秒，刷新节流 + D 渲染把 Release idle CPU 从 2.08% 降到 1.17%
+- 面板内容在打开时才构建，关闭后释放；折线图用固定长度的环形缓冲（约 300 个点）；面板/设置全部 AppKit 后使用后 footprint 约 29–31 MB（原 SwiftUI 37–38 MB）
 - SMC 连接只打开一次并复用，每次只读需要的几个 key
 - 系统休眠时暂停采样，唤醒后丢弃第一次采样（计数器可能跳变）
-- 目标：常驻内存低于 30 MB，空闲 CPU 平均低于 1%，用 Instruments 实测
+- 目标：菜单栏空闲 footprint <30 MB、空闲 CPU 平均 <1%、启动 <1 秒、Release 包 <5 MB；实测（2026-10-30）：idle 16–17 MB、CPU ≈1.17%、启动 ≈0.20 s、Release 包（strip 后估算）≈1.66 MB；详见验收记录/性能优化方案
 
 ## 11. 可测试性
 
