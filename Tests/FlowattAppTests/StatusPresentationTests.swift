@@ -34,9 +34,11 @@ import Testing
 }
 
 @Test @MainActor func networkImageAndItemWidthStayAtCurrentContract() {
-  let image = NetworkStatusImage.make(download: "999+ TB/s", upload: "999+ TB/s")
+  // D 渲染：网络图改为预栅格化 + 圆点烘焙，因此不再是模板图（自管理深浅色）。
+  let image = NetworkStatusImage.make(
+    .init(download: "999+ TB/s", upload: "999+ TB/s", downloadActive: true, uploadActive: true))
   #expect(image.size == NSSize(width: 62, height: 22))
-  #expect(image.isTemplate)
+  #expect(!image.isTemplate)
   #expect(NetworkMenuBarPresentation.length == 70)
   #expect(NetworkMenuBarPresentation.toolTip.contains("点击查看详情"))
 }

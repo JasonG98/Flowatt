@@ -85,9 +85,9 @@ final class StatusItemController: NSObject {
   private let model: AppModel
   private let panel: MenuBarPanel
   private var networkItem: NSStatusItem?
-  private var networkActivity: NetworkActivityView?
   private var powerItem: NSStatusItem?
-  private var networkDisplayGate = PresentationGate<NetworkMenuBarPresentation.Display>()
+  /// 一次门控覆盖文本、圆点、菜单栏外观与增强对比度：任一变化才重建预栅格化位图。
+  private var networkImageGate = PresentationGate<NetworkStatusImage.Content>()
   private var networkTextGate = PresentationGate<NetworkMenuBarPresentation.Text>()
   private var powerDisplayGate = PresentationGate<PowerMenuBarPresentation.Display>()
   private var powerTextGate = PresentationGate<PowerMenuBarPresentation.Text>()
@@ -102,23 +102,16 @@ final class StatusItemController: NSObject {
 
   func update() {
     if model.preferences.showNetwork && networkItem == nil {
+      // D 渲染：圆点烘焙进位图，不再给按钮添加 NetworkActivityView 子视图。
       networkItem = makeItem(action: #selector(networkClicked))
-      if let button = networkItem?.button {
-        let activity = NetworkActivityView(frame: button.bounds)
-        activity.autoresizingMask = [.width, .height]
-        activity.setAccessibilityElement(false)
-        button.addSubview(activity)
-        networkActivity = activity
-      }
-      networkDisplayGate.reset()
+      networkImageGate.reset()
       networkTextGate.reset()
       networkToolTipApplied = false
     }
     if !model.preferences.showNetwork, let item = networkItem {
       NSStatusBar.system.removeStatusItem(item)
       networkItem = nil
-      networkActivity = nil
-      networkDisplayGate.reset()
+      networkImageGate.reset()
       networkTextGate.reset()
       networkToolTipApplied = false
       panel.close()
@@ -143,19 +136,26 @@ final class StatusItemController: NSObject {
       }
       let presentation = NetworkMenuBarPresentation.make(
         network: model.network, error: model.networkError, bits: model.preferences.bits)
-      if networkDisplayGate.shouldWrite(presentation.display) {
+      let activity = NetworkStatusImage.activity(
+        download: model.network.download, upload: model.network.upload,
+        available: model.networkError == nil)
+      let appearance = item.button?.effectiveAppearance ?? NSApp.effectiveAppearance
+      let content = NetworkStatusImage.Content(
+        download: presentation.display.download,
+        upload: presentation.display.upload,
+        downloadActive: activity.download,
+        uploadActive: activity.upload,
+        isDark: NetworkStatusImage.isDark(appearance),
+        increasedContrast: NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast)
+      // 文本、圆点、深浅色外观或增强对比度变化 → 重建一次位图；否则不触碰按钮。
+      if networkImageGate.shouldWrite(content) {
         if item.length != presentation.display.length { item.length = presentation.display.length }
-        item.button?.image = NetworkStatusImage.make(
-          download: presentation.display.download, upload: presentation.display.upload)
+        item.button?.image = NetworkStatusImage.make(content)
         item.button?.imagePosition = .imageOnly
       }
       if networkTextGate.shouldWrite(presentation.text) {
         item.button?.setAccessibilityLabel(presentation.text.accessibilityLabel)
       }
-      // Use raw rates, independently of rounded labels, so even tiny transfers light up.
-      networkActivity?.update(
-        download: model.network.download, upload: model.network.upload,
-        available: model.networkError == nil)
     }
     if let item = powerItem {
       let presentation = PowerMenuBarPresentation.make(

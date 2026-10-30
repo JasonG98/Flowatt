@@ -23,6 +23,8 @@ import Observation
   @ObservationIgnored private var lastPower = -Double.infinity
   @ObservationIgnored private var lastNetwork = -Double.infinity
   @ObservationIgnored private var samplingGeneration = 0
+  @ObservationIgnored private var lastStatusUpdate = -Double.infinity
+  @ObservationIgnored private var statusBarWasActive = false
   @ObservationIgnored var onStatusChange: (() -> Void)?
   @ObservationIgnored var onOpenFanSetup: (() -> Void)?
 
@@ -38,7 +40,7 @@ import Observation
     refreshServices()
     // The event-driven refresh above covers launch/wake; do not query again on the first tick.
     lastServiceCheck = ProcessInfo.processInfo.systemUptime
-    fanControl.onChange = { [weak self] in self?.onStatusChange?() }
+    fanControl.onChange = { [weak self] in self?.refreshStatusBarImmediately() }
     fanControl.stop()
     samplingTask = Task { [weak self] in
       guard let self else { return }
@@ -67,7 +69,7 @@ import Observation
   func configurationChanged() {
     lastPower = -.infinity
     lastNetwork = -.infinity
-    onStatusChange?()
+    refreshStatusBarImmediately()
   }
   func interfaceChanged() {
     networkHistory.removeAll()
@@ -91,14 +93,49 @@ import Observation
       loginItem.apply(loginRaw)
       fanControl.applyRegistrationRawValue(helperRaw)
     }
+    // App activation, panel open and settings window create all funnel through this event:
+    // refresh the menu bar now instead of waiting for the next sampling tick. Idle background
+    // ticks (periodic service refresh) must not bypass the 2 s throttle.
+    if statusBarIsActive { refreshStatusBarImmediately() }
   }
+
+  /// True while the menu bar should use the 1 s cadence.
+  private var statusBarIsActive: Bool { visiblePanel != nil || NSApp.isActive }
+
+  /// Event-driven menu-bar update (activation, panel, settings, configuration, fan state).
+  /// Bypasses the adaptive throttle and restarts the interval bookkeeping.
+  private func refreshStatusBarImmediately(
+    now: TimeInterval = ProcessInfo.processInfo.systemUptime
+  ) {
+    lastStatusUpdate = now
+    statusBarWasActive = statusBarIsActive
+    onStatusChange?()
+  }
+
+  /// Sampling-loop menu-bar update: writes AppKit status content only when the adaptive
+  /// interval has elapsed (1 s active / 2 s idle). Sampling and data updates keep their cadence.
+  private func refreshStatusBarIfDue(now: TimeInterval) {
+    let active = statusBarIsActive
+    if StatusBarRefreshPolicy.becameActive(from: statusBarWasActive, to: active) {
+      refreshStatusBarImmediately(now: now)
+      return
+    }
+    statusBarWasActive = active
+    guard
+      StatusBarRefreshPolicy.shouldRefresh(
+        lastUpdate: lastStatusUpdate, now: now, isActive: NSApp.isActive,
+        panelOpen: visiblePanel != nil)
+    else { return }
+    refreshStatusBarImmediately(now: now)
+  }
+
   func preparePowerPanel() async {
     let generation = samplingGeneration
     await powerDetails.refresh()
     guard generation == samplingGeneration, !Task.isCancelled else { return }
     power = powerDetails.sample
     lastPower = ProcessInfo.processInfo.systemUptime
-    onStatusChange?()
+    refreshStatusBarImmediately()
   }
   func refreshInterfaces() {
     Task { interfaceNames = await sampler.interfaceNames() }
@@ -153,7 +190,7 @@ import Observation
       refreshServices()
       await fanControl.checkRecovery()
     }
-    onStatusChange?()
+    refreshStatusBarIfDue(now: now)
   }
 }
 
