@@ -18,7 +18,7 @@ final class PowerSettingsPage: SettingsPageController {
 
   override func loadView() {
     intervalPopup.addItems(withTitles: intervals.map { "\(Int($0)) 秒" })
-    intervalPopup.widthAnchor.constraint(equalToConstant: 90).isActive = true
+    intervalPopup.widthAnchor.constraint(equalToConstant: 120).isActive = true
     durationPopup.addItems(withTitles: ["15 分钟", "30 分钟", "60 分钟", "不限"])
     durationPopup.widthAnchor.constraint(equalToConstant: 120).isActive = true
     scaffold.addGroup(

@@ -1,3 +1,0 @@
-# swift format lint --strict (final, after verifier fixes)
-# generated: 2026-10-30 10:52:07 +0800
-exit=0

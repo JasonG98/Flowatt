@@ -28,11 +28,8 @@ final class SettingsSidebarController: NSViewController, NSTableViewDataSource, 
     tableView.backgroundColor = .clear
     tableView.setAccessibilityLabel("设置分区")
 
-    let scroll = NSScrollView()
-    scroll.drawsBackground = false
-    scroll.hasVerticalScroller = true
+    let scroll = SettingsUI.scrollView()
     scroll.documentView = tableView
-    scroll.translatesAutoresizingMaskIntoConstraints = false
     effect.addSubview(scroll)
     NSLayoutConstraint.activate([
       scroll.leadingAnchor.constraint(equalTo: effect.leadingAnchor),
@@ -101,7 +98,6 @@ final class SettingsSidebarController: NSViewController, NSTableViewDataSource, 
     }
     cell.imageView?.image = NSImage(
       systemSymbolName: section.symbol, accessibilityDescription: nil)
-    cell.imageView?.contentTintColor = .controlAccentColor
     cell.textField?.stringValue = section.title
     cell.setAccessibilityLabel(section.title)
     return cell

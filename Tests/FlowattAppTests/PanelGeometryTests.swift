@@ -104,9 +104,11 @@ private func point(
     PanelBackdropStyle.resolve(reduceTransparency: false, increaseContrast: true) == .opaque)
 }
 
-@Test @MainActor func panelWidthMatchesTheSwiftUIBaseline() {
-  // The AppKit panels must stay the same 380 pt wide column as the previous SwiftUI panels;
-  // height parity is validated by the offscreen measurements in the migration report.
-  #expect(PanelMetrics.width == 380)
-  #expect(AppKitPanelLayout.contentWidth == PanelMetrics.width - AppKitPanelLayout.padding * 2)
+@Test @MainActor func panelWidthMatchesTheMergedLayout() {
+  // 560 = 18 pt padding + 250 + 24 + 250 + 18 pt padding.
+  #expect(PanelMetrics.width == 560)
+  #expect(AppKitPanelLayout.contentWidth == 524)
+  #expect(
+    AppKitPanelLayout.columnWidth * 2 + AppKitPanelLayout.columnGap
+      == AppKitPanelLayout.contentWidth)
 }

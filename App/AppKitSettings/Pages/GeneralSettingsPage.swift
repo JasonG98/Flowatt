@@ -1,11 +1,12 @@
 import AppKit
 
-/// 通用：开机自启与两个菜单栏入口的互斥开关。
+/// 通用：开机自启与单菜单栏项的显示内容。
 @MainActor
 final class GeneralSettingsPage: SettingsPageController {
   private let loginSwitch = SettingsUI.switchControl("开机自启", target: nil, action: nil)
-  private let networkSwitch = SettingsUI.switchControl("显示网速", target: nil, action: nil)
-  private let powerSwitch = SettingsUI.switchControl("显示功率", target: nil, action: nil)
+  private let menuBarControl = NSSegmentedControl(
+    labels: MenuBarContent.allCases.map(\.title), trackingMode: .selectOne, target: nil,
+    action: nil)
   private var approvalRow: NSView!
   private var approvalSeparator: NSView!
   private var isRefreshing = false
@@ -22,10 +23,9 @@ final class GeneralSettingsPage: SettingsPageController {
       approvalRow,
     ]
     let menuRows: [NSView] = [
-      SettingsUI.row("显示网速", control: networkSwitch, help: "至少保留一个菜单栏入口"),
-      SettingsUI.separator(),
       SettingsUI.row(
-        "显示功率", control: powerSwitch, help: "至少保留一个菜单栏入口；全速散热时保留功率入口"),
+        "菜单栏显示", control: menuBarControl,
+        help: "Flowatt 只保留一个菜单栏项；全速散热时自动显示网速与功率")
     ]
     scaffold.addGroup(
       SettingsUI.group(title: "启动", rows: startupRows))
@@ -35,10 +35,8 @@ final class GeneralSettingsPage: SettingsPageController {
 
     loginSwitch.target = self
     loginSwitch.action = #selector(loginToggled)
-    networkSwitch.target = self
-    networkSwitch.action = #selector(networkToggled)
-    powerSwitch.target = self
-    powerSwitch.action = #selector(powerToggled)
+    menuBarControl.target = self
+    menuBarControl.action = #selector(menuBarContentChanged)
     refresh()
   }
 
@@ -50,10 +48,8 @@ final class GeneralSettingsPage: SettingsPageController {
     loginSwitch.isEnabled = !model.loginItem.isBusy
     loginSwitch.toolTip = model.loginItem.description
     loginSwitch.setAccessibilityHelp(model.loginItem.description)
-    networkSwitch.state = model.preferences.showNetwork ? .on : .off
-    networkSwitch.isEnabled = model.preferences.showPower
-    powerSwitch.state = model.preferences.showPower ? .on : .off
-    powerSwitch.isEnabled = model.preferences.showNetwork && !model.fanControl.status.isForced
+    menuBarControl.selectedSegment =
+      MenuBarContent.allCases.firstIndex(of: model.preferences.menuBarContent) ?? 0
     let waitingForApproval = model.loginItem.status == .requiresApproval
     approvalRow.isHidden = !waitingForApproval
     approvalSeparator.isHidden = !waitingForApproval
@@ -65,16 +61,11 @@ final class GeneralSettingsPage: SettingsPageController {
     Task { await model.loginItem.setEnabled(enabled) }
   }
 
-  @objc private func networkToggled() {
+  @objc private func menuBarContentChanged() {
     guard !isRefreshing else { return }
-    model.preferences.showNetwork = networkSwitch.state == .on
-    model.configurationChanged()
-    refresh()
-  }
-
-  @objc private func powerToggled() {
-    guard !isRefreshing else { return }
-    model.preferences.showPower = powerSwitch.state == .on
+    let index = menuBarControl.selectedSegment
+    guard MenuBarContent.allCases.indices.contains(index) else { return }
+    model.preferences.menuBarContent = MenuBarContent.allCases[index]
     model.configurationChanged()
     refresh()
   }

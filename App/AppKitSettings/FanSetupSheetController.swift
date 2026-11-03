@@ -52,12 +52,7 @@ final class FanSetupSheetController: NSWindowController {
 
     let steps = makeStepsView()
     let document = FlippedDocumentView()
-    document.translatesAutoresizingMaskIntoConstraints = false
-    let scroll = NSScrollView()
-    scroll.hasVerticalScroller = true
-    scroll.drawsBackground = false
-    scroll.translatesAutoresizingMaskIntoConstraints = false
-    scroll.documentView = document
+    let scroll = SettingsUI.scrollView(document: document)
     document.addSubview(steps)
     content.addSubview(scroll)
 
@@ -73,7 +68,7 @@ final class FanSetupSheetController: NSWindowController {
     completeButton.setAccessibilityLabel("完成")
     let footer = makeHStack(spacing: 10)
     addRow(footerNote, to: footer)
-    addRow(NSView(), to: footer)
+    addRow(makeSpacer(), to: footer)
     addRow(completeButton, to: footer)
     content.addSubview(footer)
 
@@ -111,17 +106,10 @@ final class FanSetupSheetController: NSWindowController {
       footer.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20),
       footer.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -20),
 
-      document.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
-      document.trailingAnchor.constraint(equalTo: scroll.contentView.trailingAnchor),
-      document.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
-      document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
-      document.heightAnchor.constraint(greaterThanOrEqualTo: scroll.contentView.heightAnchor),
-      document.heightAnchor.constraint(greaterThanOrEqualTo: steps.heightAnchor, constant: 48),
-
       steps.leadingAnchor.constraint(equalTo: document.leadingAnchor, constant: 24),
       steps.trailingAnchor.constraint(equalTo: document.trailingAnchor, constant: -24),
       steps.topAnchor.constraint(equalTo: document.topAnchor, constant: 24),
-      steps.bottomAnchor.constraint(lessThanOrEqualTo: document.bottomAnchor, constant: -24),
+      steps.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -24),
     ])
     return content
   }
@@ -209,16 +197,31 @@ final class FanSetupSheetController: NSWindowController {
     heading.font = .systemFont(ofSize: 13, weight: .semibold)
     heading.setAccessibilityRole(SettingsUI.headingRole)
     let column = makeVStack(spacing: 9)
-    addRow(heading, to: column)
-    for view in content { addRow(view, to: column) }
-    for view in column.arrangedSubviews {
-      if view is NSTextField { (view as? NSTextField)?.textColor = .secondaryLabelColor }
-      view.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
+    addFill(heading, to: column)
+    for view in content {
+      if let text = view as? NSTextField {
+        text.textColor = .secondaryLabelColor
+        text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        addFill(text, to: column)
+      } else {
+        // Actions keep their natural width; only explanatory text spans the step column.
+        addRow(view, to: column)
+      }
     }
     heading.textColor = .labelColor
-    let row = makeHStack(spacing: 12, alignment: .top)
-    addRow(badge, to: row)
-    addRow(column, to: row)
+    let row = NSView()
+    row.translatesAutoresizingMaskIntoConstraints = false
+    badge.translatesAutoresizingMaskIntoConstraints = false
+    row.addSubview(badge)
+    row.addSubview(column)
+    NSLayoutConstraint.activate([
+      badge.leadingAnchor.constraint(equalTo: row.leadingAnchor),
+      badge.topAnchor.constraint(equalTo: row.topAnchor),
+      column.leadingAnchor.constraint(equalTo: badge.trailingAnchor, constant: 12),
+      column.trailingAnchor.constraint(equalTo: row.trailingAnchor),
+      column.topAnchor.constraint(equalTo: row.topAnchor),
+      column.bottomAnchor.constraint(equalTo: row.bottomAnchor),
+    ])
     return row
   }
 

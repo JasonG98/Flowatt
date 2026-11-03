@@ -13,7 +13,7 @@ import Observation
   let powerDetails: PowerDetailStore
   var networkError: String?
   var interfaceNames: [String: String] = [:]
-  var visiblePanel: PanelKind?
+  var isPanelOpen = false
   var networkHistory = RingBuffer<HistoryPoint>(capacity: 61)
   var powerHistory = RingBuffer<HistoryPoint>(capacity: 301)
   @ObservationIgnored private let sampler: SamplingService
@@ -76,9 +76,16 @@ import Observation
     network = NetworkSample()
     configurationChanged()
   }
-  func openPanel(_ kind: PanelKind) {
-    visiblePanel = kind
+  func openPanel() {
+    isPanelOpen = true
     refreshServices()
+    lastPower = -.infinity
+    // Show the panel immediately; power details fill in as soon as the detailed read lands.
+    Task { [weak self] in await self?.preparePowerPanel() }
+  }
+
+  func closePanel() {
+    isPanelOpen = false
     lastPower = -.infinity
   }
   /// Event-driven refresh of the SMAppService registration state. Both synchronous status
@@ -100,7 +107,7 @@ import Observation
   }
 
   /// True while the menu bar should use the 1 s cadence.
-  private var statusBarIsActive: Bool { visiblePanel != nil || NSApp.isActive }
+  private var statusBarIsActive: Bool { isPanelOpen || NSApp.isActive }
 
   /// Event-driven menu-bar update (activation, panel, settings, configuration, fan state).
   /// Bypasses the adaptive throttle and restarts the interval bookkeeping.
@@ -124,7 +131,7 @@ import Observation
     guard
       StatusBarRefreshPolicy.shouldRefresh(
         lastUpdate: lastStatusUpdate, now: now, isActive: NSApp.isActive,
-        panelOpen: visiblePanel != nil)
+        panelOpen: isPanelOpen)
     else { return }
     refreshStatusBarImmediately(now: now)
   }
@@ -149,7 +156,11 @@ import Observation
   }
   private func sample(generation: Int) async {
     let now = ProcessInfo.processInfo.systemUptime
-    if preferences.showNetwork, now - lastNetwork >= preferences.networkInterval {
+    // One rule decides what the menu bar shows and what therefore must be sampled.
+    let content = preferences.menuBarContent.effective(forced: fanControl.status.isForced)
+    let needsNetwork = content.includesNetwork || isPanelOpen
+    let needsPower = content.includesPower || isPanelOpen
+    if needsNetwork, now - lastNetwork >= preferences.networkInterval {
       lastNetwork = now
       do {
         let sampled = try await sampler.networkSample(interface: preferences.interface)
@@ -164,17 +175,15 @@ import Observation
         await sampler.reset()
       }
     }
-    if preferences.showPower || fanControl.status.isForced,
-      now - lastPower >= preferences.powerInterval
-    {
+    if needsPower, now - lastPower >= preferences.powerInterval {
       lastPower = now
-      if visiblePanel == .power {
+      if isPanelOpen {
         await preparePowerPanel()
       } else {
         let sampled = await sampler.powerSample(details: false)
         guard generation == samplingGeneration && !Task.isCancelled else { return }
         // A compact read started before a click must not erase the new detail snapshot.
-        if visiblePanel != .power { power = sampled }
+        if !isPanelOpen { power = sampled }
       }
       guard generation == samplingGeneration && !Task.isCancelled else { return }
       if let watts = power.systemWatts { powerHistory.append(HistoryPoint(first: watts)) }
@@ -193,8 +202,6 @@ import Observation
     refreshStatusBarIfDue(now: now)
   }
 }
-
-enum PanelKind { case network, power }
 
 /// How often the app re-reads SMAppService registration status when no event triggers it.
 /// Idle monitoring stays at 60 s; authorization, recovery and forced-fan states need 5 s.

@@ -1,17 +1,18 @@
 import AppKit
 import Observation
 
-/// Shared building blocks for the AppKit settings window. Mirrors the previous SwiftUI
-/// hierarchy: a centered 540 pt column in a scroll view, grouped cards, and label/control rows.
+/// Shared native settings layout: a full-width column capped at 540 pt, grouped rows,
+/// and trailing controls. All pages share the same margins and row height.
 @MainActor
 enum SettingsUI {
   static let headingRole = NSAccessibility.Role(rawValue: "AXHeading")
   static let contentWidth: CGFloat = 540
+  static let pageInset: CGFloat = 24
   static let cardCornerRadius: CGFloat = 11
 
   static func pageTitle(_ text: String) -> NSTextField {
     let field = NSTextField(labelWithString: text)
-    field.font = .systemFont(ofSize: 22, weight: .semibold)
+    field.font = .systemFont(ofSize: 20, weight: .semibold)
     field.setAccessibilityRole(headingRole)
     field.setAccessibilityLabel(text)
     return field
@@ -21,7 +22,6 @@ enum SettingsUI {
     let field = NSTextField(wrappingLabelWithString: text)
     field.font = .systemFont(ofSize: 12)
     field.textColor = .secondaryLabelColor
-    field.preferredMaxLayoutWidth = contentWidth
     return field
   }
 
@@ -46,7 +46,6 @@ enum SettingsUI {
     let field = NSTextField(wrappingLabelWithString: text)
     field.font = .systemFont(ofSize: 12)
     field.textColor = secondary ? .secondaryLabelColor : .labelColor
-    field.preferredMaxLayoutWidth = contentWidth
     return field
   }
 
@@ -54,7 +53,6 @@ enum SettingsUI {
     let field = NSTextField(wrappingLabelWithString: text)
     field.font = .systemFont(ofSize: 11)
     field.textColor = secondary ? .secondaryLabelColor : .labelColor
-    field.preferredMaxLayoutWidth = contentWidth
     return field
   }
 
@@ -93,12 +91,14 @@ enum SettingsUI {
     let label = rowLabel(title)
     let stack = makeHStack(spacing: 16)
     stack.distribution = .fill
-    stack.edgeInsets = NSEdgeInsets(top: 11, left: 0, bottom: 11, right: 0)
+    stack.edgeInsets = NSEdgeInsets(top: 10, left: 0, bottom: 10, right: 0)
     addRow(label, to: stack)
-    addRow(NSView(), to: stack)
+    addRow(makeSpacer(), to: stack)
     addRow(control, to: stack)
+    stack.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
     label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-    label.setContentHuggingPriority(.defaultLow, for: .horizontal)
+    control.setContentHuggingPriority(.required, for: .horizontal)
+    control.setContentCompressionResistancePriority(.required, for: .horizontal)
     if let help {
       stack.toolTip = help
       control.toolTip = help
@@ -120,6 +120,7 @@ enum SettingsUI {
 
   static func card(_ content: NSView) -> NSView {
     let card = CardView(frame: .zero)
+    card.addSubview(content)
     pinEdges(content, to: card, insets: NSEdgeInsets(top: 2, left: 14, bottom: 2, right: 14))
     return card
   }
@@ -128,10 +129,7 @@ enum SettingsUI {
   static func group(title: String?, rows: [NSView]) -> NSView {
     let rowsStack = makeVStack(spacing: 0)
     rowsStack.distribution = .fill
-    for row in rows { addRow(row, to: rowsStack) }
-    for row in rows where !(row is NSBox) {
-      row.widthAnchor.constraint(equalTo: rowsStack.widthAnchor).isActive = true
-    }
+    for row in rows { addFill(row, to: rowsStack) }
     let wrapped = card(rowsStack)
     let stack = makeVStack(spacing: 10)
     if let title {
@@ -139,76 +137,82 @@ enum SettingsUI {
     }
     addRow(wrapped, to: stack)
     wrapped.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-    rowsStack.widthAnchor.constraint(equalTo: wrapped.widthAnchor, constant: -28).isActive = true
     return stack
   }
-}
 
-/// Page body: scroll view + top-aligned, centered 540 pt column.
-@MainActor
-final class SettingsPageScaffold {
-  let view: NSView
-  let column: NSStackView
-  private let filler = NSView()
-
-  init(title: String, subtitle: String? = nil) {
-    view = NSView()
+  /// Scroll view for settings surfaces. Automatic content insets are disabled because the
+  /// safe-area constraint already accounts for the toolbar; otherwise short pages acquire an
+  /// empty scroll range.
+  static func scrollView() -> NSScrollView {
     let scroll = NSScrollView()
     scroll.hasVerticalScroller = true
     scroll.autohidesScrollers = true
+    scroll.hasHorizontalScroller = false
+    scroll.automaticallyAdjustsContentInsets = false
     scroll.drawsBackground = false
     scroll.translatesAutoresizingMaskIntoConstraints = false
-    view.addSubview(scroll)
-    NSLayoutConstraint.activate([
-      scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-      scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-      scroll.topAnchor.constraint(equalTo: view.topAnchor),
-      scroll.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-    ])
+    return scroll
+  }
 
-    let document = FlippedDocumentView()
+  /// Scroll view whose document fills the clip view horizontally, so the page reads top-down.
+  static func scrollView(document: NSView) -> NSScrollView {
+    let scroll = scrollView()
     document.translatesAutoresizingMaskIntoConstraints = false
     scroll.documentView = document
-
-    column = makeVStack(spacing: 20)
-    document.addSubview(column)
-
-    let header = makeVStack(spacing: 6)
-    addRow(SettingsUI.pageTitle(title), to: header)
-    if let subtitle { addRow(SettingsUI.subtitle(subtitle), to: header) }
-    addFill(header, to: column)
-
-    // Absorbs any extra vertical space when the viewport is taller than the content, so the
-    // title and cards keep their intrinsic heights instead of being stretched by the stack.
-    filler.setContentHuggingPriority(.defaultLow, for: .vertical)
-    filler.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
-    column.addArrangedSubview(filler)
-
     NSLayoutConstraint.activate([
       document.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
       document.trailingAnchor.constraint(equalTo: scroll.contentView.trailingAnchor),
       document.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
       document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
-      document.heightAnchor.constraint(greaterThanOrEqualTo: scroll.contentView.heightAnchor),
-      document.heightAnchor.constraint(greaterThanOrEqualTo: column.heightAnchor, constant: 44),
-      column.leadingAnchor.constraint(greaterThanOrEqualTo: document.leadingAnchor, constant: 24),
-      column.trailingAnchor.constraint(lessThanOrEqualTo: document.trailingAnchor, constant: -24),
+    ])
+    return scroll
+  }
+}
+
+/// A top-aligned page that fills the detail pane up to 540 pt. Only the content determines
+/// the document height; short pages must not acquire a scroll range from window chrome.
+@MainActor
+final class SettingsPageScaffold {
+  let view: NSView
+  let column: NSStackView
+
+  init(title: String) {
+    view = NSView()
+    let document = FlippedDocumentView()
+    let scroll = SettingsUI.scrollView(document: document)
+    view.addSubview(scroll)
+    NSLayoutConstraint.activate([
+      scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+      scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+      scroll.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+      scroll.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+    ])
+
+    column = makeVStack(spacing: 24)
+    document.addSubview(column)
+    addFill(SettingsUI.pageTitle(title), to: column)
+
+    let inset = SettingsUI.pageInset
+    NSLayoutConstraint.activate([
+      column.leadingAnchor.constraint(
+        greaterThanOrEqualTo: document.leadingAnchor, constant: inset),
+      column.trailingAnchor.constraint(
+        lessThanOrEqualTo: document.trailingAnchor, constant: -inset),
       column.centerXAnchor.constraint(equalTo: document.centerXAnchor),
       column.widthAnchor.constraint(lessThanOrEqualToConstant: SettingsUI.contentWidth),
-      column.topAnchor.constraint(equalTo: document.topAnchor, constant: 20),
-      column.bottomAnchor.constraint(lessThanOrEqualTo: document.bottomAnchor, constant: -24),
+      column.topAnchor.constraint(equalTo: document.topAnchor, constant: inset),
+      column.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -inset),
     ])
-    // Keep the document tall enough for its content when the page scrolls, without
-    // forcing the column to stretch when the viewport is taller.
-    let hug = document.heightAnchor.constraint(equalTo: column.heightAnchor, constant: 44)
-    hug.priority = .defaultLow
-    hug.isActive = true
+    // Prefer filling the available width, yielding only to the maximum on wider windows.
+    // A maximum alone lets each page collapse to its controls' intrinsic widths.
+    let fillWidth = column.widthAnchor.constraint(
+      equalTo: document.widthAnchor, constant: -2 * inset)
+    fillWidth.priority = NSLayoutConstraint.Priority(999)
+    fillWidth.isActive = true
   }
 
   func addGroup(_ group: NSView) {
-    let insertionIndex = max(0, column.arrangedSubviews.count - 1)
-    column.insertArrangedSubview(group, at: insertionIndex)
-    group.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
+    addFill(group, to: column)
   }
 }
 

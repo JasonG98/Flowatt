@@ -69,7 +69,8 @@ final class BigInstrumentValueView: NSView {
   init(value: String = "—", unit: String = "", size: CGFloat = 46) {
     valueLabel = makeLabel(value, font: PanelPalette.number(size, strong: true))
     unitLabel = makeLabel(
-      unit, font: PanelPalette.caption(size > 40 ? 16 : 12), color: .secondaryLabelColor)
+      unit, font: PanelPalette.caption(size >= 40 ? 16 : size >= 30 ? 14 : 12),
+      color: .secondaryLabelColor)
     super.init(frame: .zero)
     translatesAutoresizingMaskIntoConstraints = false
     let row = makeHStack(spacing: 5, alignment: .firstBaseline)
@@ -92,11 +93,13 @@ final class BigInstrumentValueView: NSView {
 final class RateBlockView: NSView {
   private let titleLabel: NSTextField
   private let iconView: NSImageView
-  private let valueView = BigInstrumentValueView(size: 36)
+  private let valueView: BigInstrumentValueView
 
   init(title: String, symbol: String, color: NSColor) {
-    titleLabel = makeLabel(title, font: PanelPalette.text(11, medium: true), color: color)
+    titleLabel = makeLabel(
+      title, font: PanelPalette.text(11, medium: true), color: .secondaryLabelColor)
     iconView = makeSymbolView(symbol, pointSize: 11, color: color)
+    valueView = BigInstrumentValueView(size: 34)
     super.init(frame: .zero)
     translatesAutoresizingMaskIntoConstraints = false
     let titleRow = makeHStack(spacing: 5)
@@ -192,7 +195,6 @@ final class QuietButton: NSButton {
 
 struct PanelActions {
   let settings: () -> Void
-  let about: () -> Void
   let quit: () -> Void
 }
 
@@ -203,26 +205,24 @@ final class PanelFooterBar: NSView {
     let settingsButton = QuietButton(
       title: "设置", symbol: "slider.horizontal.3", keyEquivalent: ",", target: nil,
       action: #selector(handleSettings))
-    let aboutButton = QuietButton(
-      title: "关于", symbol: "info.circle", target: nil, action: #selector(handleAbout))
     let quitButton = QuietButton(
       title: "退出", symbol: "power", keyEquivalent: "q", target: nil, action: #selector(handleQuit))
-    for button in [settingsButton, aboutButton, quitButton] {
+    for button in [settingsButton, quitButton] {
       button.target = self
     }
     settingsButton.toolTip = "设置 · ⌘,"
-    aboutButton.toolTip = "关于 Flowatt"
     quitButton.toolTip = "退出 Flowatt · ⌘Q"
     settingsButton.setAccessibilityLabel("设置")
-    aboutButton.setAccessibilityLabel("关于")
     quitButton.setAccessibilityLabel("退出")
     self.actions = actions
     let row = makeHStack(spacing: 4)
+    addRow(makeSpacer(), to: row)
     addRow(settingsButton, to: row)
-    addRow(makeSpacer(), to: row)
-    addRow(aboutButton, to: row)
-    addRow(makeSpacer(), to: row)
     addRow(quitButton, to: row)
+    for button in [settingsButton, quitButton] {
+      button.setContentHuggingPriority(.required, for: .horizontal)
+      button.setContentCompressionResistancePriority(.required, for: .horizontal)
+    }
     let stack = makeVStack(spacing: 9)
     addFill(PanelDividerView(), to: stack)
     addFill(row, to: stack)
@@ -235,6 +235,5 @@ final class PanelFooterBar: NSView {
   private var actions: PanelActions?
 
   @objc private func handleSettings() { actions?.settings() }
-  @objc private func handleAbout() { actions?.about() }
   @objc private func handleQuit() { actions?.quit() }
 }

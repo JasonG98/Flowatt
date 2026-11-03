@@ -31,7 +31,8 @@ final class FanTickBarView: AppearanceAwareView {
   override func draw(_ dirtyRect: NSRect) {
     let gap: CGFloat = 2
     let width = (bounds.width - CGFloat(count - 1) * gap) / CGFloat(count)
-    let activeColor = PanelPalette.energy.withAlphaComponent(0.7)
+    // Fan speed is a gauge, not energy: keep it neutral so it never competes with the series.
+    let activeColor = NSColor.labelColor.withAlphaComponent(0.42)
     for index in 0..<count {
       let rect = NSRect(
         x: CGFloat(index) * (width + gap), y: 0, width: max(0, width), height: bounds.height)
@@ -47,10 +48,8 @@ final class FanReadoutView: NSView {
   private let titleLabel: NSTextField
   private let stoppedLabel = makeLabel(
     "已停转", font: PanelPalette.text(9), color: .secondaryLabelColor)
-  private let valueView = BigInstrumentValueView(size: 28)
+  private let valueView = BigInstrumentValueView(size: 26)
   private let tickBar = FanTickBarView()
-  private let minimumLabel = makeLabel("", font: PanelPalette.text(9), color: .secondaryLabelColor)
-  private let maximumLabel = makeLabel("", font: PanelPalette.text(9), color: .secondaryLabelColor)
 
   init(id: Int) {
     self.id = id
@@ -61,15 +60,10 @@ final class FanReadoutView: NSView {
     addRow(titleLabel, to: header)
     addRow(makeSpacer(), to: header)
     addRow(stoppedLabel, to: header)
-    let footer = makeHStack(spacing: 2)
-    addRow(minimumLabel, to: footer)
-    addRow(makeSpacer(), to: footer)
-    addRow(maximumLabel, to: footer)
     let stack = makeVStack(spacing: 5)
     addFill(header, to: stack)
     addRow(valueView, to: stack)
     addFill(tickBar, to: stack)
-    addFill(footer, to: stack)
     addSubview(stack)
     pinEdges(stack, to: self)
     setAccessibilityElement(true)
@@ -88,8 +82,6 @@ final class FanReadoutView: NSView {
     tickBar.update(
       fraction: CGFloat(
         FanGauge.fraction(current: fan?.current ?? 0, maximum: fan?.maximum ?? 0)))
-    minimumLabel.stringValue = "标称最低 \(minimum)"
-    maximumLabel.stringValue = "最高 \(maximum)"
     toolTip =
       "当前 \(current) RPM；标称最低 \(minimum) RPM；最高 \(maximum) RPM。系统自动模式可低于标称最低值或停转。"
     setAccessibilityLabel("风扇 \(id + 1)")
@@ -99,22 +91,26 @@ final class FanReadoutView: NSView {
 
 // MARK: - Fan control
 
-final class FanControlCardView: PanelCardView {
+final class FanControlCardView: AppearanceAwareView {
   private let model: AppModel
+  /// The merged panel renders this control inline, without card chrome.
+  private let contentHost = NSView()
   private var errorPopover: NSPopover?
   private var lastStructureSignature: String?
   private weak var remainingLabel: NSTextField?
 
   init(model: AppModel) {
     self.model = model
-    super.init(insets: NSEdgeInsets(top: 10, left: 10, bottom: 10, right: 10))
+    super.init(frame: .zero)
+    contentHost.translatesAutoresizingMaskIntoConstraints = false
+    addSubview(contentHost)
+    pinEdges(contentHost, to: self)
     refresh()
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
   func refresh() {
-    applyLayerColors()
     let control = model.fanControl
     let signature = [
       String(control.hasCertificate), String(control.isOn), String(control.isBusy),

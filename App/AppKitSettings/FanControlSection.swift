@@ -24,16 +24,14 @@ final class FanControlSection {
     }
     let control = model.fanControl
     if model.powerDetails.knownFanCount == 0 && !control.isOn {
-      addFill(SettingsUI.caption("此 Mac 无风扇"), to: view)
+      addFill(SettingsUI.row("风扇控制", control: SettingsUI.caption("此 Mac 无风扇")), to: view)
       return
     }
     if !control.hasCertificate && !control.isOn {
-      let row = makeHStack(spacing: 10)
-      addRow(SettingsUI.rowLabel("风扇控制"), to: row)
-      addRow(NSView(), to: row)
-      addRow(SettingsUI.caption("仅监控"), to: row)
-      addRow(SettingsUI.button("设置…", target: self, action: #selector(openFanSetup)), to: row)
-      addFill(row, to: view)
+      let controls = makeHStack(spacing: 10)
+      addRow(SettingsUI.caption("仅监控"), to: controls)
+      addRow(SettingsUI.button("设置…", target: self, action: #selector(openFanSetup)), to: controls)
+      addFill(SettingsUI.row("风扇控制", control: controls), to: view)
       return
     }
     let toggle = SettingsUI.switchControl(
@@ -49,6 +47,7 @@ final class FanControlSection {
     addFill(toggleRow, to: view)
 
     let statusRow = makeHStack(spacing: 6)
+    statusRow.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 10, right: 0)
     if control.isBusy {
       let spinner = NSProgressIndicator()
       spinner.style = .spinning
@@ -71,7 +70,7 @@ final class FanControlSection {
       info.setAccessibilityLabel("风扇控制错误详情")
       addRow(info, to: statusRow)
     }
-    addRow(NSView(), to: statusRow)
+    addRow(makeSpacer(), to: statusRow)
     if control.registrationStatus == .requiresApproval {
       addRow(
         SettingsUI.button("去授权", target: self, action: #selector(openHelperSettings)),

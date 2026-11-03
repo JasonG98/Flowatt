@@ -4,7 +4,7 @@ import AppKit
 
 /// Replaces the SwiftUI `NSHostingView` previously hosted by `MenuBarPanel`.
 ///
-/// Sizing contract: the root view has a fixed 380 pt width; the controller reports the
+/// Sizing contract: the root view has a fixed 560 pt width; the controller reports the
 /// Auto Layout `fittingSize` back to `MenuBarPanel` (which owns NSPanel placement), replacing
 /// the SwiftUI `.onGeometryChange` callback.
 ///

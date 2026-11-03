@@ -21,6 +21,9 @@ typedef struct {
 int fw_net_counters(FWNetCounter **counters, size_t *count);
 void fw_net_free(FWNetCounter *counters);
 
+// Parent pid via libproc, used to group helper processes under their host app.
+int32_t fw_parent_pid(int32_t pid);
+
 // Installs a process-lifetime IOKit power observer on the main run loop.
 // Callback is invoked for sleep/wake; the power-change acknowledgement is internal.
 typedef void (*FWPowerCallback)(void *context);

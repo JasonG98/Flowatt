@@ -23,45 +23,27 @@ final class MenuBarPanel {
   private var localMonitor: Any?
   private weak var anchor: NSStatusBarButton?
   private let model: AppModel
-  private var presentationTask: Task<Void, Never>?
   private weak var contentController: PanelContentViewController?
-  var isOpen: Bool { panel?.isVisible == true || presentationTask != nil }
+  var isOpen: Bool { panel?.isVisible == true }
   init(model: AppModel) { self.model = model }
 
   func show(
-    kind: PanelKind, relativeTo button: NSStatusBarButton, settings: @escaping () -> Void,
-    about: @escaping () -> Void, quit: @escaping () -> Void
+    relativeTo button: NSStatusBarButton, settings: @escaping () -> Void,
+    quit: @escaping () -> Void
   ) {
     close()
     guard button.window != nil else { return }
     anchor = button
-    model.openPanel(kind)
+    model.openPanel()
     installDismissMonitors()
-    if kind == .power {
-      presentationTask = Task { [weak self, weak button] in
-        guard let self, let button else { return }
-        await model.preparePowerPanel()
-        guard !Task.isCancelled, model.visiblePanel == .power, button.window != nil else { return }
-        presentationTask = nil
-        present(kind: kind, settings: settings, about: about, quit: quit)
-      }
-    } else {
-      present(kind: kind, settings: settings, about: about, quit: quit)
-    }
+    present(settings: settings, quit: quit)
   }
 
   private func present(
-    kind: PanelKind, settings: @escaping () -> Void,
-    about: @escaping () -> Void, quit: @escaping () -> Void
+    settings: @escaping () -> Void, quit: @escaping () -> Void
   ) {
-    let actions = PanelActions(settings: settings, about: about, quit: quit)
-    let controller: PanelContentViewController
-    switch kind {
-    case .network:
-      controller = NetworkPanelViewController(model: model, actions: actions)
-    case .power:
-      controller = PowerPanelViewController(model: model, actions: actions)
-    }
+    let actions = PanelActions(settings: settings, quit: quit)
+    let controller = MergedPanelViewController(model: model, actions: actions)
     let panel = FloatingPanel(
       contentRect: NSRect(x: 0, y: 0, width: PanelMetrics.width, height: 1),
       styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -133,8 +115,6 @@ final class MenuBarPanel {
   }
 
   func close() {
-    presentationTask?.cancel()
-    presentationTask = nil
     if let globalMonitor { NSEvent.removeMonitor(globalMonitor) }
     if let localMonitor { NSEvent.removeMonitor(localMonitor) }
     globalMonitor = nil
@@ -144,7 +124,7 @@ final class MenuBarPanel {
     panel?.contentViewController = nil
     panel = nil
     contentController = nil
-    model.visiblePanel = nil
+    model.closePanel()
     anchor = nil
   }
 }

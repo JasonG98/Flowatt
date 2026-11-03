@@ -1,5 +1,0 @@
-5721770 feat: migrate detail panels to AppKit and remove SwiftUI (Phase B2/C)
-424468d feat: migrate settings window to AppKit (Phase B1)
-c7c58ca docs: Phase A results, ADR 002 targets for AppKit migration
-98a15b8 perf: adaptive menu-bar refresh and D rendering (Phase A)
-bfa8830 Initial baseline: Flowatt menu bar monitor

@@ -44,31 +44,30 @@ final class PanelRootView: NSView {
     super.init(frame: .zero)
     translatesAutoresizingMaskIntoConstraints = false
     wantsLayer = true
+    // Shape the window's root backing surface as well as the glass child. This clipping
+    // existed on the old NSHostingView; without it, the compositor can expose square corners
+    // behind the rounded glass even when a window-content screenshot looks correct.
+    clipsToBounds = true
+    layer?.cornerRadius = PanelMetrics.cornerRadius
+    layer?.cornerCurve = .continuous
+    layer?.masksToBounds = true
     widthAnchor.constraint(equalToConstant: PanelMetrics.width).isActive = true
 
     backdrop.translatesAutoresizingMaskIntoConstraints = false
     addSubview(backdrop)
     pinEdges(backdrop, to: self)
-    let insets = NSEdgeInsets(
-      top: AppKitPanelLayout.padding, left: AppKitPanelLayout.padding,
-      bottom: AppKitPanelLayout.padding, right: AppKitPanelLayout.padding)
     contentHost.translatesAutoresizingMaskIntoConstraints = false
     if let glass = backdrop as? NSGlassEffectView {
+      // Glass pins its contentView to its own bounds. Keep that host full-size and apply
+      // padding to the content inside it; insetting the host conflicts with AppKit's edges.
       glass.contentView = contentHost
-      NSLayoutConstraint.activate([
-        contentHost.leadingAnchor.constraint(equalTo: glass.leadingAnchor, constant: insets.left),
-        contentHost.trailingAnchor.constraint(
-          equalTo: glass.trailingAnchor, constant: -insets.right),
-        contentHost.topAnchor.constraint(equalTo: glass.topAnchor, constant: insets.top),
-        contentHost.bottomAnchor.constraint(equalTo: glass.bottomAnchor, constant: -insets.bottom),
-      ])
     } else {
       backdrop.wantsLayer = true
       backdrop.layer?.cornerRadius = PanelMetrics.cornerRadius
       backdrop.layer?.cornerCurve = .continuous
       backdrop.layer?.masksToBounds = true
       backdrop.addSubview(contentHost)
-      pinEdges(contentHost, to: backdrop, insets: insets)
+      pinEdges(contentHost, to: backdrop)
     }
   }
 
@@ -76,7 +75,10 @@ final class PanelRootView: NSView {
 
   func installContent(_ content: NSView) {
     contentHost.addSubview(content)
-    pinEdges(content, to: contentHost)
+    let padding = AppKitPanelLayout.padding
+    pinEdges(
+      content, to: contentHost,
+      insets: NSEdgeInsets(top: padding, left: padding, bottom: padding, right: padding))
   }
 
   override func viewDidChangeEffectiveAppearance() {
@@ -132,7 +134,8 @@ final class StatusBadgeView: AppearanceAwareView {
     label.textColor = .labelColor
     performWithResolvedColors {
       dot.layer?.backgroundColor = color.cgColor
-      layer?.backgroundColor = color.withAlphaComponent(0.09).cgColor
+      // Status is not a data series: keep the badge neutral and only colour the dot.
+      layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.06).cgColor
     }
     invalidateIntrinsicContentSize()
   }
@@ -142,16 +145,16 @@ final class PanelHeaderView: NSView {
   private let badge = StatusBadgeView()
   private let iconTile = NSView()
   private let iconView: NSImageView
+  private let subtitleLabel: NSTextField
   private let accent: NSColor
 
-  init(title: String, subtitle: String, symbol: String, accent: NSColor) {
+  init(title: String, symbol: String, accent: NSColor) {
     self.accent = accent
     iconView = makeSymbolView(symbol, pointSize: 14, color: accent)
+    subtitleLabel = makeLabel("", font: PanelPalette.caption(8), color: .secondaryLabelColor)
     super.init(frame: .zero)
     translatesAutoresizingMaskIntoConstraints = false
     let titleLabel = makeLabel(title, font: PanelPalette.text(14, medium: true))
-    let subtitleLabel = makeLabel(
-      subtitle, font: PanelPalette.caption(8), color: .secondaryLabelColor)
     iconTile.translatesAutoresizingMaskIntoConstraints = false
     iconTile.wantsLayer = true
     iconTile.layer?.cornerRadius = 10
@@ -181,7 +184,11 @@ final class PanelHeaderView: NSView {
   required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
   func update(status: String, available: Bool) {
-    badge.update(text: status, color: available ? accent : .secondaryLabelColor)
+    badge.update(text: status, color: available ? PanelPalette.stateOK : .secondaryLabelColor)
+  }
+
+  func update(subtitle: String) {
+    subtitleLabel.stringValue = subtitle
   }
 
   private func refreshTileColor() {

@@ -11,16 +11,17 @@ final class AboutSettingsPage: SettingsPageController {
   }
 
   override func loadView() {
-    let scaffold = SettingsPageScaffold(title: "关于", subtitle: "轻量的 macOS 菜单栏监控工具。")
+    let scaffold = SettingsPageScaffold(title: "关于")
+    let body = makeVStack(spacing: 16)
 
     let icon = NSImageView()
     icon.image = NSApp.applicationIconImage
     icon.imageScaling = .scaleProportionallyUpOrDown
-    icon.widthAnchor.constraint(equalToConstant: 52).isActive = true
-    icon.heightAnchor.constraint(equalToConstant: 52).isActive = true
+    icon.widthAnchor.constraint(equalToConstant: 48).isActive = true
+    icon.heightAnchor.constraint(equalToConstant: 48).isActive = true
     icon.setAccessibilityHidden(true)
     let name = NSTextField(labelWithString: "Flowatt")
-    name.font = .systemFont(ofSize: 20, weight: .semibold)
+    name.font = .systemFont(ofSize: 17, weight: .semibold)
     let versionLabel = NSTextField(labelWithString: "版本 \(version) (\(build))")
     versionLabel.font = .systemFont(ofSize: 12)
     versionLabel.textColor = .secondaryLabelColor
@@ -30,28 +31,33 @@ final class AboutSettingsPage: SettingsPageController {
     let header = makeHStack(spacing: 14)
     addRow(icon, to: header)
     addRow(titleColumn, to: header)
-    addToColumn(header, scaffold: scaffold)
+    addRow(makeSpacer(), to: header)
+    addFill(header, to: body)
 
-    addToColumn(SettingsUI.note("无账号、无遥测，不保存监控历史。"), scaffold: scaffold)
-    addToColumn(SettingsUI.separator(), scaffold: scaffold)
+    addFill(
+      SettingsUI.note("轻量的 macOS 菜单栏监控工具。\n无账号、无遥测，不保存监控历史。"), to: body)
+    addFill(SettingsUI.separator(), to: body)
 
-    let links = makeVStack(spacing: 12)
-    addRow(SettingsUI.caption("MIT License"), to: links)
-    addRow(linkButton("开源仓库", action: #selector(openRepository)), to: links)
-    addRow(
-      linkButton("SMC 接口参考：Stats · Serhiy Mytrovtsiy", action: #selector(openStats)),
-      to: links)
+    let links = makeHStack(spacing: 16)
     addRow(
       SettingsUI.button("许可证与致谢", target: self, action: #selector(openNotices)),
       to: links)
-    addRow(SettingsUI.caption("© 2026 Flowatt contributors"), to: links)
-    addToColumn(links, scaffold: scaffold)
+    if repositoryURL != nil {
+      addRow(linkButton("开源仓库", action: #selector(openRepository)), to: links)
+    }
+    addRow(linkButton("Stats 项目", action: #selector(openStats)), to: links)
+    addRow(makeSpacer(), to: links)
+    addFill(links, to: body)
+    addFill(SettingsUI.caption("MIT License · © 2026 Flowatt contributors"), to: body)
+    scaffold.addGroup(body)
     view = scaffold.view
   }
 
-  private func addToColumn(_ view: NSView, scaffold: SettingsPageScaffold) {
-    scaffold.column.addArrangedSubview(view)
-    view.widthAnchor.constraint(equalTo: scaffold.column.widthAnchor).isActive = true
+  private var repositoryURL: URL? {
+    guard let address = Bundle.main.object(forInfoDictionaryKey: "FlowattRepositoryURL") as? String,
+      let url = URL(string: address), url.scheme == "https"
+    else { return nil }
+    return url
   }
 
   private func linkButton(_ title: String, action: Selector) -> NSButton {
@@ -65,9 +71,7 @@ final class AboutSettingsPage: SettingsPageController {
   }
 
   @objc private func openRepository() {
-    guard let address = Bundle.main.object(forInfoDictionaryKey: "FlowattRepositoryURL") as? String,
-      let url = URL(string: address), url.scheme == "https"
-    else { return }
+    guard let url = repositoryURL else { return }
     NSWorkspace.shared.open(url)
   }
 

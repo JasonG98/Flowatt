@@ -31,6 +31,12 @@ public enum DisplayFormat {
     return rounded > 99 ? "99+" : String(format: "%.0f", rounded)
   }
 
+  /// Splits a "value unit" label for views that render the unit at a different size.
+  public static func parts(_ formatted: String) -> (value: String, unit: String) {
+    let parts = formatted.split(separator: " ", maxSplits: 1).map(String.init)
+    return (parts.first ?? "—", parts.count > 1 ? parts[1] : "")
+  }
+
   private static func detailDecimals(unit: Int, value: Double) -> Int {
     unit > 0 && value < 100 ? 1 : 0
   }

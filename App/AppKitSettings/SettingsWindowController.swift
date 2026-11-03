@@ -133,8 +133,7 @@ final class AppKitSettingsWindowController: NSWindowController, NSWindowDelegate
     _ = model.fanControl.waitingForApproval
     _ = model.fanControl.error
     _ = model.fanControl.hasCertificate
-    _ = model.preferences.showNetwork
-    _ = model.preferences.showPower
+    _ = model.preferences.menuBarContent
     _ = model.preferences.bits
     _ = model.preferences.networkInterval
     _ = model.preferences.powerInterval

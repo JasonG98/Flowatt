@@ -18,6 +18,11 @@ public struct InterfaceRate: Sendable, Codable, Identifiable {
   public let name: String
   public let download: Double
   public let upload: Double
+  public init(name: String, download: Double, upload: Double) {
+    self.name = name
+    self.download = download
+    self.upload = upload
+  }
 }
 
 public struct NetworkSample: Sendable, Codable {

@@ -13,7 +13,7 @@ final class NetworkSettingsPage: SettingsPageController {
   override func loadView() {
     let scaffold = SettingsPageScaffold(title: "网络")
     intervalPopup.addItems(withTitles: intervals.map { "\(Int($0)) 秒" })
-    intervalPopup.widthAnchor.constraint(equalToConstant: 90).isActive = true
+    intervalPopup.widthAnchor.constraint(equalToConstant: 120).isActive = true
     unitPopup.addItems(withTitles: ["字节 / 秒", "比特 / 秒"])
     unitPopup.widthAnchor.constraint(equalToConstant: 120).isActive = true
     interfacePopup.widthAnchor.constraint(equalToConstant: 210).isActive = true

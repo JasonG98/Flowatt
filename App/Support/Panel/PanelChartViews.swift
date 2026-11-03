@@ -79,6 +79,7 @@ final class ChartPlotView: AppearanceAwareView {
   private var points: [HistoryPoint] = []
   private var seconds: Double = 60
   private var showsSecondSeries = false
+  private var isPower = false
 
   private var scale: Double = 1
 
@@ -88,6 +89,7 @@ final class ChartPlotView: AppearanceAwareView {
     self.points = points
     self.seconds = seconds
     self.showsSecondSeries = showsSecondSeries
+    self.isPower = power
     let snapshot = PanelChartGeometry.peak(
       points: points, seconds: seconds, showsSecondSeries: showsSecondSeries, power: power)
     scale = snapshot.scale
@@ -97,26 +99,24 @@ final class ChartPlotView: AppearanceAwareView {
   override func draw(_ dirtyRect: NSRect) {
     let bounds = self.bounds
     guard bounds.width > 0, bounds.height > 0 else { return }
-    // Grid lines.
-    NSColor.secondaryLabelColor.withAlphaComponent(0.16).setStroke()
+    // One baseline instead of a three-line grid; the peak is labelled in the header.
+    NSColor.secondaryLabelColor.withAlphaComponent(0.18).setStroke()
     let grid = NSBezierPath()
     grid.lineWidth = 0.5
-    grid.setLineDash([2, 3], count: 2, phase: 0)
-    for fraction in [0.0, 0.5, 1.0] {
-      let y = fraction * bounds.height
-      grid.move(to: NSPoint(x: 0, y: y))
-      grid.line(to: NSPoint(x: bounds.width, y: y))
-    }
+    grid.move(to: NSPoint(x: 0, y: 0.75))
+    grid.line(to: NSPoint(x: bounds.width, y: 0.75))
     grid.stroke()
 
     let seriesCount = showsSecondSeries ? 2 : 1
     for series in 0..<seriesCount {
-      let color = series == 0 ? PanelPalette.download : PanelPalette.upload
+      let color =
+        series == 0
+        ? (isPower ? PanelPalette.energy : PanelPalette.download) : PanelPalette.upload
       let coordinates = PanelChartGeometry.coordinates(
         points: points, seconds: seconds, series: series, size: bounds.size, scale: scale)
       guard let first = coordinates.first, let last = coordinates.last else { continue }
       let line = NSBezierPath()
-      line.lineWidth = 1.6
+      line.lineWidth = 1.5
       line.lineCapStyle = .round
       line.lineJoinStyle = .round
       line.move(to: first)
@@ -128,7 +128,7 @@ final class ChartPlotView: AppearanceAwareView {
         area.line(to: NSPoint(x: first.x, y: 0))
         area.close()
         if let gradient = NSGradient(colors: [
-          color.withAlphaComponent(0.20), color.withAlphaComponent(0.015),
+          color.withAlphaComponent(0.13), color.withAlphaComponent(0.01),
         ]) {
           NSGraphicsContext.saveGraphicsState()
           area.addClip()
@@ -183,8 +183,9 @@ final class HistoryChartView: NSView {
     addFill(footer, to: stack)
     addSubview(stack)
     pinEdges(stack, to: self)
+    // Both charts share one compact plot height in the merged panel.
     NSLayoutConstraint.activate([
-      plot.heightAnchor.constraint(equalToConstant: power ? 48 : 56)
+      plot.heightAnchor.constraint(equalToConstant: 44)
     ])
     setAccessibilityElement(true)
     setAccessibilityRole(.group)

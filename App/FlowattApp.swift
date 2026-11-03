@@ -95,12 +95,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     menu.addItem(appItem)
     let windowItem = NSMenuItem()
     let windowMenu = NSMenu(title: "窗口")
-    let network = NSMenuItem(title: "网络详情", action: #selector(networkAction), keyEquivalent: "1")
-    network.target = self
-    windowMenu.addItem(network)
-    let power = NSMenuItem(title: "功率详情", action: #selector(powerAction), keyEquivalent: "2")
-    power.target = self
-    windowMenu.addItem(power)
+    let overview = NSMenuItem(title: "概览", action: #selector(overviewAction), keyEquivalent: "1")
+    overview.target = self
+    windowMenu.addItem(overview)
+    let powerSettings = NSMenuItem(
+      title: "功率与风扇设置", action: #selector(powerSettingsAction), keyEquivalent: "2")
+    powerSettings.target = self
+    windowMenu.addItem(powerSettings)
     windowMenu.addItem(.separator())
     let sidebar = NSMenuItem(
       title: "切换边栏", action: #selector(toggleSettingsSidebar), keyEquivalent: "s")
@@ -123,8 +124,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
   @objc private func settingsAction() { showSettings() }
   @objc private func aboutAction() { showAbout() }
   @objc private func toggleSettingsSidebar() { settingsWindowController?.toggleSidebar() }
-  @objc private func networkAction() { status?.showDetails(.network) }
-  @objc private func powerAction() { status?.showDetails(.power) }
+  @objc private func overviewAction() { status?.showDetails() }
+  @objc private func powerSettingsAction() { showPreferences(section: .power) }
   @objc private func willSleep() {
     status?.closePanel()
     model.pause()
