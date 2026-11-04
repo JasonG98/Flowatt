@@ -17,6 +17,12 @@ private nonisolated final class ReplyGate: @unchecked Sendable {
     }
     pending?.resume(with: result)
   }
+
+  /// Foundation invokes this handler on an XPC queue, not necessarily on MainActor.
+  /// Construct it outside actor isolation because the Objective-C API does not declare it Sendable.
+  nonisolated func errorHandler() -> @Sendable (any Error) -> Void {
+    { [self] error in complete(.failure(error)) }
+  }
 }
 
 /// Reads SMAppService status off the main thread. Only the Sendable raw value crosses back to
@@ -115,20 +121,7 @@ final class HelperClient: FanHelperClient {
   ) async throws -> FanControlStatus {
     let activeConnection = try connect()
     do {
-      let json: String = try await withCheckedThrowingContinuation { continuation in
-        let gate = ReplyGate(continuation)
-        let proxy =
-          activeConnection.remoteObjectProxyWithErrorHandler { gate.complete(.failure($0)) }
-          as? any FlowattHelperProtocol
-        guard let proxy else {
-          gate.complete(.failure(HardwareError("无法连接风扇助手")))
-          return
-        }
-        action(proxy) { gate.complete(.success($0)) }
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 3) {
-          gate.complete(.failure(HardwareError("风扇助手响应超时；已停止续租")))
-        }
-      }
+      let json = try await Self.sendRequest(on: activeConnection, action)
       let status = try JSONDecoder().decode(FanControlStatus.self, from: Data(json.utf8))
       guard status.version == 2 || (allowLegacyRestore && status.version == 1) else {
         throw HardwareError("风扇助手版本不匹配，请移除旧助手并重新授权")
@@ -137,6 +130,27 @@ final class HelperClient: FanHelperClient {
     } catch {
       if connection === activeConnection { disconnect() }
       throw error
+    }
+  }
+
+  /// Performs one request on an already configured connection.
+  static func sendRequest(
+    on connection: NSXPCConnection,
+    _ action: (any FlowattHelperProtocol, @escaping @Sendable (String) -> Void) -> Void
+  ) async throws -> String {
+    try await withCheckedThrowingContinuation { continuation in
+      let gate = ReplyGate(continuation)
+      let proxy =
+        connection.remoteObjectProxyWithErrorHandler(gate.errorHandler())
+        as? any FlowattHelperProtocol
+      guard let proxy else {
+        gate.complete(.failure(HardwareError("无法连接风扇助手")))
+        return
+      }
+      action(proxy) { gate.complete(.success($0)) }
+      DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 3) {
+        gate.complete(.failure(HardwareError("风扇助手响应超时；已停止续租")))
+      }
     }
   }
 }
