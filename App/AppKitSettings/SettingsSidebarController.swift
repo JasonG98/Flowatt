@@ -8,6 +8,10 @@ final class SettingsSidebarController: NSViewController, NSTableViewDataSource, 
   private let tableView = NSTableView()
   var onSelect: ((SettingsSection) -> Void)?
 
+  isolated deinit {
+    NSWorkspace.shared.notificationCenter.removeObserver(self)
+  }
+
   override func loadView() {
     let effect = NSVisualEffectView()
     effect.blendingMode = .behindWindow

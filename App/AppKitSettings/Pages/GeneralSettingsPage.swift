@@ -4,6 +4,7 @@ import AppKit
 @MainActor
 final class GeneralSettingsPage: SettingsPageController {
   private let loginSwitch = SettingsUI.switchControl("开机自启", target: nil, action: nil)
+  private let loginErrorLabel = SettingsUI.note("")
   private let menuBarControl = NSSegmentedControl(
     labels: MenuBarContent.allCases.map(\.title), trackingMode: .selectOne, target: nil,
     action: nil)
@@ -17,10 +18,12 @@ final class GeneralSettingsPage: SettingsPageController {
       "打开系统设置…", target: self, action: #selector(openLoginSettings))
     approvalRow = SettingsUI.row("等待系统批准", control: openSettings)
     approvalSeparator = SettingsUI.separator()
+    loginErrorLabel.textColor = .systemRed
     let startupRows: [NSView] = [
       SettingsUI.row("开机自启", control: loginSwitch),
       approvalSeparator,
       approvalRow,
+      loginErrorLabel,
     ]
     let menuRows: [NSView] = [
       SettingsUI.row(
@@ -53,6 +56,8 @@ final class GeneralSettingsPage: SettingsPageController {
     let waitingForApproval = model.loginItem.status == .requiresApproval
     approvalRow.isHidden = !waitingForApproval
     approvalSeparator.isHidden = !waitingForApproval
+    loginErrorLabel.stringValue = model.loginItem.error ?? ""
+    loginErrorLabel.isHidden = model.loginItem.error == nil
   }
 
   @objc private func loginToggled() {

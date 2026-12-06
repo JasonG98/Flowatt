@@ -75,14 +75,16 @@ final class PowerSettingsPage: SettingsPageController {
   }
 
   @objc private func intervalChanged() {
-    guard !isRefreshing, intervalPopup.indexOfSelectedItem < intervals.count else { return }
-    model.preferences.powerInterval = intervals[intervalPopup.indexOfSelectedItem]
+    let index = intervalPopup.indexOfSelectedItem
+    guard !isRefreshing, intervals.indices.contains(index) else { return }
+    model.preferences.powerInterval = intervals[index]
     model.configurationChanged()
   }
 
   @objc private func durationChanged() {
-    guard !isRefreshing, durationPopup.indexOfSelectedItem < durations.count else { return }
-    model.preferences.fanDuration = durations[durationPopup.indexOfSelectedItem]
+    let index = durationPopup.indexOfSelectedItem
+    guard !isRefreshing, durations.indices.contains(index) else { return }
+    model.preferences.fanDuration = durations[index]
   }
 
   @objc private func removeHelper() { model.fanControl.removeHelper() }

@@ -3,19 +3,24 @@ import Testing
 
 @testable import FlowattCore
 
-/// Test hardware may be called from both test tasks and the controller actor.
+/// NSLock protects the simulated hardware for both the test task and controller actor.
 private final class FakeFans: FanHardware, @unchecked Sendable {
   private let lock = NSLock()
   private var forced = false
   private var failRestore = false
   private var failEnable = false
+  private var unsupported: UnsupportedFanHardware?
   private var slow = false
   private var restores = 0
-  func configure(restoreFails: Bool = false, enableFails: Bool = false, slow: Bool = false) {
+  func configure(
+    restoreFails: Bool = false, enableFails: Bool = false, slow: Bool = false,
+    unsupported: UnsupportedFanHardware? = nil
+  ) {
     lock.withLock {
       failRestore = restoreFails
       failEnable = enableFails
       self.slow = slow
+      self.unsupported = unsupported
     }
   }
   func fans() throws -> [FanSample] {
@@ -29,6 +34,7 @@ private final class FakeFans: FanHardware, @unchecked Sendable {
   func attemptMaximum() throws {
     try lock.withLock {
       forced = true  // even a failed operation may have partially changed hardware.
+      if let unsupported { throw unsupported }
       if failEnable { throw CocoaError(.fileWriteUnknown) }
     }
   }
@@ -87,10 +93,102 @@ private final class FakeFans: FanHardware, @unchecked Sendable {
   hardware.configure(enableFails: true)
   let controller = FanController(hardware: hardware)
   _ = await controller.requestMaximum(owner: UUID(), lease: 15, duration: 0, now: 0)
-  _ = await controller.tick(now: 1)
+  #expect(await controller.tick(now: 1).phase == .enabling)
   #expect(hardware.isForced)
   #expect(await controller.tick(now: 10).phase == .failed)
   #expect(!hardware.isForced)
+}
+
+@Test(arguments: [UnsupportedFanHardware.noFans, .unsupportedInterface])
+func unsupportedHardwareRollsBackOnFirstTick(_ failure: UnsupportedFanHardware) async {
+  let hardware = FakeFans()
+  hardware.configure(unsupported: failure)
+  let controller = FanController(hardware: hardware)
+  _ = await controller.requestMaximum(owner: UUID(), lease: 15, duration: 0, now: 0)
+  let rejected = await controller.tick(now: 1)
+  #expect(rejected.phase == .failed)
+  #expect(rejected.message == failure.localizedDescription)
+  #expect(!hardware.isForced)
+  #expect(await controller.restoreIfActive().phase == .failed)
+  #expect(hardware.restoreCount == 1)
+}
+
+@Test func powerEventsRestoreAnActiveOwnerAndLeaveAnIdleControllerAlone() async {
+  let hardware = FakeFans()
+  hardware.configure(restoreFails: true)
+  let controller = FanController(hardware: hardware)
+  #expect(await controller.restoreIfActive().isAutomatic)
+  #expect(hardware.restoreCount == 0)
+  hardware.configure()
+  _ = await controller.requestMaximum(owner: UUID(), lease: 15, duration: 0, now: 0)
+  #expect(await controller.tick(now: 0).isForced)
+  #expect(await controller.restoreIfActive().isAutomatic)
+  #expect(await controller.restoreIfActive().isAutomatic)
+  #expect(hardware.restoreCount == 1)
+  #expect(!hardware.isForced)
+}
+
+@Test func startupRestoreFailureRemainsQueryableAndActivatesWatchdogUntilRecovered() async {
+  let hardware = FakeFans()
+  hardware.configure(restoreFails: true)
+  let (changes, events) = AsyncStream<FanPhase>.makeStream()
+  let controller = FanController(hardware: hardware, phaseChanged: { events.yield($0.phase) })
+  #expect(await controller.restoreAutomatic().phase == .restoring)
+  #expect(await controller.readStatus().phase == .restoring)
+  #expect(
+    await controller.requestMaximum(owner: UUID(), lease: 15, duration: 0, now: 0).phase
+      == .restoring)
+  #expect(await controller.restoreIfActive().phase == .restoring)
+  hardware.configure()
+  #expect(await controller.tick(now: 1).isAutomatic)
+  #expect(await controller.restoreIfActive().isAutomatic)
+  events.finish()
+  var phases: [FanPhase] = []
+  for await phase in changes { phases.append(phase) }
+  #expect(phases == [.restoring, .automatic])
+  #expect(hardware.restoreCount == 3)
+}
+
+@Test func watchdogRunsForStartupRecoveryAndOwnersAndCancelsItsIdleDeadline() async throws {
+  let (deadlines, requests) = AsyncStream<CheckedContinuation<Double, Never>>.makeStream()
+  let (cancellations, cancelled) = AsyncStream<Void>.makeStream()
+  let (recoveries, recovered) = AsyncStream<Void>.makeStream()
+  var nextDeadline = deadlines.makeAsyncIterator()
+  var cancellation = cancellations.makeAsyncIterator()
+  var recovery = recoveries.makeAsyncIterator()
+  let hardware = FakeFans()
+  hardware.configure(restoreFails: true)
+  let controller = FanController(
+    hardware: hardware,
+    nextWatchdogTick: {
+      await withTaskCancellationHandler {
+        await withCheckedContinuation { requests.yield($0) }
+      } onCancel: {
+        cancelled.yield(())
+      }
+    },
+    phaseChanged: { state in
+      if state.isAutomatic { recovered.yield(()) }
+    })
+  #expect(await controller.restoreAutomatic().phase == .restoring)
+  let startup = try #require(await nextDeadline.next())
+  hardware.configure()
+  startup.resume(returning: 1)
+  _ = try #require(await recovery.next())
+  #expect(await controller.readStatus().isAutomatic)
+
+  _ = await controller.requestMaximum(owner: UUID(), lease: 15, duration: 0, now: 2)
+  let enable = try #require(await nextDeadline.next())
+  enable.resume(returning: 3)
+  let lease = try #require(await nextDeadline.next())
+  #expect(await controller.readStatus().phase == .maximum)
+  #expect(await controller.restoreIfActive().isAutomatic)
+  _ = try #require(await cancellation.next())
+  lease.resume(returning: 18)
+  #expect(hardware.restoreCount == 3)
+  requests.finish()
+  cancelled.finish()
+  recovered.finish()
 }
 
 @Test func restoreFailureStaysVisibleAndRetriesAfterLease() async {
@@ -193,4 +291,21 @@ private final class FakeFans: FanHardware, @unchecked Sendable {
       owner: owner, lease: 15, duration: 0, now: 11, renewing: true
     ).phase == .failed)
   #expect(!hardware.isForced)
+}
+
+@Test func phaseFlagsSeparateAutomaticFailedAndForced() {
+  var status = FanControlStatus()
+  status.phase = .automatic
+  #expect(status.isAutomatic)
+  #expect(!status.isForced)
+
+  status.phase = .failed
+  #expect(!status.isAutomatic)
+  #expect(!status.isForced)
+
+  for forcedPhase: FanPhase in [.enabling, .maximum, .restoring] {
+    status.phase = forcedPhase
+    #expect(!status.isAutomatic)
+    #expect(status.isForced)
+  }
 }

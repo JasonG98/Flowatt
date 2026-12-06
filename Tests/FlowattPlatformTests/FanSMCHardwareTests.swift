@@ -1,10 +1,10 @@
+import FlowattCore
 import Foundation
 import Testing
 
 @testable import FlowattPlatform
 
-/// Test-only SMC double. The lock keeps the mutable fixture honest against the Sendable
-/// protocol requirement; every read/write in these tests is synchronous and single-task.
+/// NSLock serializes updates to the fixture's readings, injected failures and write history.
 private final class FakeSMC: SMCWriteSource, @unchecked Sendable {
   private let lock = NSLock()
   private var readings: [String: SMCReading]
@@ -136,6 +136,18 @@ private func thrownMessage(_ operation: () throws -> Void) -> String? {
   #expect(fake.recordedWrites.isEmpty)
   let message = thrownMessage { try hardware.attemptMaximum() }
   #expect(message?.contains("此机型没有风扇") == true)
+  #expect(throws: UnsupportedFanHardware.noFans) { try hardware.attemptMaximum() }
+}
+
+@Test(arguments: [true, false])
+func missingOrMalformedTargetOnSecondFanFailsPreflightWithoutAnyWrite(missing: Bool) {
+  var fixture = fanFixture(count: 2)
+  fixture["F1Tg"] = missing ? nil : SMCReading(key: "F1Tg", type: "fpe2", bytes: [1])
+  let fake = FakeSMC(readings: fixture)
+  #expect(throws: UnsupportedFanHardware.unsupportedInterface) {
+    try FanSMCHardware(source: fake).attemptMaximum()
+  }
+  #expect(fake.recordedWrites.isEmpty)
 }
 
 @Test func attemptMaximumWritesEachFansOwnMaximumThenVerifies() throws {

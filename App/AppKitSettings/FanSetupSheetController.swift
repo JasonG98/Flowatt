@@ -14,6 +14,7 @@ final class FanSetupSheetController: NSWindowController {
   private let buildCommand = "./script/build_and_run.sh --fan-control --build-only"
   private let copyButton = NSButton(title: "复制构建命令", target: nil, action: nil)
   private let errorLabel = NSTextField(wrappingLabelWithString: "")
+  var onDismiss: (() -> Void)?
 
   init(control: FanControlModel, parent: NSWindow) {
     self.control = control
@@ -30,14 +31,15 @@ final class FanSetupSheetController: NSWindowController {
   required init?(coder: NSCoder) { fatalError("not supported") }
 
   func present() {
-    guard let window, let appWindow else { return }
+    guard let window, let appWindow, appWindow.attachedSheet == nil else { return }
     appWindow.beginSheet(window)
     window.makeKey()
   }
 
   private func closeSheet() {
-    guard let window, let appWindow else { return }
+    guard let window, let appWindow = window.sheetParent else { return }
     appWindow.endSheet(window)
+    onDismiss?()
   }
 
   private func makeContent() -> NSView {

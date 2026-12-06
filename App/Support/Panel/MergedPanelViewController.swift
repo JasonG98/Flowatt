@@ -213,8 +213,11 @@ final class MergedPanelViewController: PanelContentViewController {
     fanControlCard.refresh()
   }
 
+  private var networkAvailable: Bool {
+    model.networkError == nil && !model.network.interfaces.isEmpty
+  }
+
   private func updateHeaders() {
-    let networkAvailable = model.networkError == nil && !model.network.interfaces.isEmpty
     networkHeader.update(
       status: model.networkError != nil
         ? "暂不可用" : (model.network.interfaces.isEmpty ? "未连接" : "已连接"),
@@ -233,8 +236,8 @@ final class MergedPanelViewController: PanelContentViewController {
       DisplayFormat.rate(model.network.download, bits: model.preferences.bits))
     let up = DisplayFormat.parts(
       DisplayFormat.rate(model.network.upload, bits: model.preferences.bits))
-    downloadBlock.update(value: model.networkError == nil ? down.value : "—", unit: down.unit)
-    uploadBlock.update(value: model.networkError == nil ? up.value : "—", unit: up.unit)
+    downloadBlock.update(value: networkAvailable ? down.value : "—", unit: down.unit)
+    uploadBlock.update(value: networkAvailable ? up.value : "—", unit: up.unit)
     wattsValue.update(
       value: model.power.systemWatts.map { String(format: "%.1f", $0) } ?? "—", unit: "W")
     let battery = model.powerDetails.sample.battery
@@ -257,8 +260,8 @@ final class MergedPanelViewController: PanelContentViewController {
     currentRow.update(value: ampsText(battery))
     temperatureRow.update(
       value: battery?.temperature.map { String(format: "%.1f °C", $0) } ?? "—")
-    receivedCell.update(value: DisplayFormat.bytes(model.network.received))
-    sentCell.update(value: DisplayFormat.bytes(model.network.sent))
+    receivedCell.update(value: networkAvailable ? DisplayFormat.bytes(model.network.received) : "—")
+    sentCell.update(value: networkAvailable ? DisplayFormat.bytes(model.network.sent) : "—")
   }
 
   private func updateFanSection(details: PowerSample) {

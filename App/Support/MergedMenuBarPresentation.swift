@@ -29,7 +29,7 @@ struct MergedMenuBarPresentation: Equatable {
     source: String, preference: MenuBarContent
   ) -> Self {
     let mode = preference.effective(forced: forced)
-    let available = error == nil
+    let available = error == nil && !network.interfaces.isEmpty
     let download = available ? DisplayFormat.statusRate(network.download, bits: bits) : "—"
     let upload = available ? DisplayFormat.statusRate(network.upload, bits: bits) : "—"
     let powerValue = DisplayFormat.statusWattValue(watts)
@@ -68,7 +68,7 @@ struct MergedMenuBarPresentation: Equatable {
     case .network: tooltip += "↓ \(download)  ↑ \(upload)"
     case .power: tooltip += "整机 \(precise)"
     }
-    if mode != .power { tooltip += " · \(source)" }
+    if mode.includesPower { tooltip += " · \(source)" }
     tooltip += "\n左键查看详情，右键打开菜单"
     return Self(display: display, text: Text(accessibilityLabel: label, toolTip: tooltip))
   }

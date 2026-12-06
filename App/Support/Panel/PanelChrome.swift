@@ -104,6 +104,7 @@ final class OpaqueBackdropView: NSView {
 
 final class StatusBadgeView: AppearanceAwareView {
   private let dot = NSView()
+  private var dotColor = NSColor.secondaryLabelColor
   private let label = makeLabel("", font: PanelPalette.text(10, medium: true))
 
   init() {
@@ -132,12 +133,17 @@ final class StatusBadgeView: AppearanceAwareView {
   func update(text: String, color: NSColor) {
     label.stringValue = text
     label.textColor = .labelColor
+    dotColor = color
+    applyLayerColors()
+    invalidateIntrinsicContentSize()
+  }
+
+  override func applyLayerColors() {
     performWithResolvedColors {
-      dot.layer?.backgroundColor = color.cgColor
+      dot.layer?.backgroundColor = dotColor.cgColor
       // Status is not a data series: keep the badge neutral and only colour the dot.
       layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.06).cgColor
     }
-    invalidateIntrinsicContentSize()
   }
 }
 

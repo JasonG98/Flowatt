@@ -70,6 +70,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     status?.closePanel()
     model.refreshServices()
     model.refreshInterfaces()
+    if model.powerDetails.knownFanCount == nil {
+      Task { await model.preparePowerPanel() }
+    }
     if settingsWindowController == nil {
       let controller = AppKitSettingsWindowController(model: model)
       controller.onClose = { [weak self] in self?.settingsWindowController = nil }

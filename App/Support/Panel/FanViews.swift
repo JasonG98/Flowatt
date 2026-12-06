@@ -115,7 +115,7 @@ final class FanControlCardView: AppearanceAwareView {
     let signature = [
       String(control.hasCertificate), String(control.isOn), String(control.isBusy),
       String(control.waitingForApproval), String(describing: control.registrationStatus),
-      control.error ?? "-", String(describing: control.status.phase),
+      control.error ?? "-", control.message, String(describing: control.status.phase),
       String(control.status.remainingSeconds != nil),
       String(model.powerDetails.knownFanCount ?? -1),
     ].joined(separator: "|")
@@ -127,12 +127,6 @@ final class FanControlCardView: AppearanceAwareView {
     remainingLabel = nil
     for subview in contentHost.subviews {
       subview.removeFromSuperview()
-    }
-    if model.powerDetails.knownFanCount == 0 && !control.isOn {
-      let label = makeLabel("此 Mac 无风扇", font: PanelPalette.text(11), color: .secondaryLabelColor)
-      contentHost.addSubview(label)
-      pinEdges(label, to: contentHost)
-      return
     }
     if !control.hasCertificate && !control.isOn {
       let title = makeLabel("风扇控制", font: PanelPalette.text(13))
@@ -161,7 +155,8 @@ final class FanControlCardView: AppearanceAwareView {
     toggle.target = self
     toggle.action = #selector(toggleChanged)
     toggle.isEnabled =
-      !control.isBusy && (control.isOn || (control.hasCertificate && fanCount != 0))
+      !control.isBusy
+      && (control.isOn || (control.hasCertificate && (model.powerDetails.knownFanCount ?? 0) > 0))
     toggle.toolTip = control.registrationDescription
     toggle.setAccessibilityLabel("最大风扇转速")
     let toggleTitle = makeLabel("最大风扇转速", font: PanelPalette.text(13))
@@ -221,8 +216,6 @@ final class FanControlCardView: AppearanceAwareView {
     contentHost.addSubview(stack)
     pinEdges(stack, to: contentHost)
   }
-
-  private var fanCount: Int { model.powerDetails.knownFanCount ?? 0 }
 
   /// Updates the "N 分钟后恢复" countdown in place so the 1 s refresh does not rebuild the card.
   private func updateRemainingText(_ control: FanControlModel) {

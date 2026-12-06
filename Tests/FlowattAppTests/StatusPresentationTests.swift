@@ -44,6 +44,9 @@ private func sample(download: Double, upload: Double) -> NetworkSample {
   #expect(!networkOnly.text.accessibilityLabel.contains("整机功耗"))
   #expect(powerOnly.text.accessibilityLabel.contains("整机功耗"))
   #expect(!powerOnly.text.accessibilityLabel.contains("下载"))
+  #expect(all.text.toolTip.contains("SMC"))
+  #expect(!networkOnly.text.toolTip.contains("SMC"))
+  #expect(powerOnly.text.toolTip.contains("SMC"))
 }
 
 @Test @MainActor func forcedCoolingAlwaysShowsPower() {
@@ -73,6 +76,12 @@ private func sample(download: Double, upload: Double) -> NetworkSample {
   #expect(!failed.display.downloadActive)
   #expect(!failed.display.uploadActive)
   #expect(failed.text.accessibilityLabel.contains("数据暂不可用"))
+
+  let pending = MergedMenuBarPresentation.make(
+    network: network, error: nil, bits: true, watts: nil, forced: false,
+    source: "不可用", preference: .network)
+  #expect(pending.display.download == "—")
+  #expect(pending.display.upload == "—")
 
   let bits = MergedMenuBarPresentation.make(
     network: sample(download: 0, upload: 0), error: nil, bits: true, watts: 10,

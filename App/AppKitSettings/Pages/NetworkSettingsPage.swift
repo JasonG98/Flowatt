@@ -7,6 +7,7 @@ final class NetworkSettingsPage: SettingsPageController {
   private let unitPopup = SettingsUI.popup("网速单位", target: nil, action: nil)
   private let interfacePopup = SettingsUI.popup("统计的网卡", target: nil, action: nil)
   private var interfaces: [(name: String, display: String)] = []
+  private var missingInterface: String?
   private var isRefreshing = false
   private let intervals: [Double] = [1, 2, 5]
 
@@ -45,25 +46,24 @@ final class NetworkSettingsPage: SettingsPageController {
     }
     unitPopup.selectItem(at: model.preferences.bits ? 1 : 0)
 
-    let names = model.interfaceNames.keys.sorted().map {
-      (name: $0, display: model.interfaceNames[$0] ?? $0)
-    }
-    let namesKey = names.map { "\($0.name)|\($0.display)" }
-    let previousKey = interfaces.map { "\($0.name)|\($0.display)" }
-    if namesKey != previousKey {
+    let selected = model.preferences.interface
+    let missing = !selected.isEmpty && model.interfaceNames[selected] == nil ? selected : nil
+    let names = model.interfaceNames.map { (name: $0.key, display: $0.value) }
+      .sorted { $0.name < $1.name }
+    if interfacePopup.numberOfItems == 0 || !names.elementsEqual(interfaces, by: ==)
+      || missing != missingInterface
+    {
       interfaces = names
+      missingInterface = missing
       interfacePopup.removeAllItems()
       interfacePopup.addItem(withTitle: "自动 · 所有物理接口")
       for item in names {
         interfacePopup.addItem(withTitle: "\(item.display) · \(item.name)")
       }
-      if !model.preferences.interface.isEmpty,
-        !names.contains(where: { $0.name == model.preferences.interface })
-      {
-        interfacePopup.addItem(withTitle: "\(model.preferences.interface) · 未连接")
+      if let missing {
+        interfacePopup.addItem(withTitle: "\(missing) · 未连接")
       }
     }
-    let selected = model.preferences.interface
     if selected.isEmpty {
       interfacePopup.selectItem(at: 0)
     } else if let index = interfaces.firstIndex(where: { $0.name == selected }) {
@@ -74,13 +74,14 @@ final class NetworkSettingsPage: SettingsPageController {
   }
 
   @objc private func intervalChanged() {
-    guard !isRefreshing, intervalPopup.indexOfSelectedItem < intervals.count else { return }
-    model.preferences.networkInterval = intervals[intervalPopup.indexOfSelectedItem]
+    let index = intervalPopup.indexOfSelectedItem
+    guard !isRefreshing, intervals.indices.contains(index) else { return }
+    model.preferences.networkInterval = intervals[index]
     model.configurationChanged()
   }
 
   @objc private func unitChanged() {
-    guard !isRefreshing else { return }
+    guard !isRefreshing, unitPopup.selectedItem != nil else { return }
     model.preferences.bits = unitPopup.indexOfSelectedItem == 1
     model.configurationChanged()
   }

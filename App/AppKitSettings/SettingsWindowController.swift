@@ -7,7 +7,7 @@ final class AppKitSettingsWindowController: NSWindowController, NSWindowDelegate
   private let model: AppModel
   private let splitViewController = NSSplitViewController()
   private let sidebarController = SettingsSidebarController()
-  private let detailContainer = NSViewController()
+  private let detailContainer = SettingsDetailContainer()
   private var pages: [SettingsSection: SettingsPageController] = [:]
   private var currentSection: SettingsSection = .settings
   private var refresher: ObservationRefresher?
@@ -38,9 +38,10 @@ final class AppKitSettingsWindowController: NSWindowController, NSWindowDelegate
 
   func presentFanSetupSheet() {
     buildIfNeeded()
-    guard let window else { return }
+    guard let window, window.attachedSheet == nil else { return }
     window.makeKeyAndOrderFront(nil)
     let sheet = FanSetupSheetController(control: model.fanControl, parent: window)
+    sheet.onDismiss = { [weak self] in self?.sheetController = nil }
     sheetController = sheet
     sheet.present()
   }
@@ -51,22 +52,26 @@ final class AppKitSettingsWindowController: NSWindowController, NSWindowDelegate
 
   func toggleSidebar() {
     guard let item = sidebarItem, let window else { return }
-    // Collapsing the sidebar must keep the window size, matching the previous SwiftUI
-    // behaviour (acceptance recorded 10 rounds at a stable 720x440). AppKit resizes the
-    // window asynchronously around the split-view animation, so restore the frame after
-    // the animation and once more after layout settles.
     let frame = window.frame
+    let currentDuration = NSAnimationContext.current.duration
     NSAnimationContext.runAnimationGroup { context in
-      context.duration = 0.2
-      item.animator().isCollapsed.toggle()
-    }
-    for delay in [0.3, 0.6] {
-      DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+      if currentDuration == 0 {
+        context.duration = 0
+        item.isCollapsed.toggle()
+      } else {
+        context.duration = 0.2
+        item.animator().isCollapsed.toggle()
+      }
+    } completionHandler: { [weak self] in
+      MainActor.assumeIsolated {
         guard let window = self?.window else { return }
         if window.frame != frame {
           window.setFrame(frame, display: true)
         }
       }
+    }
+    if window.frame != frame {
+      window.setFrame(frame, display: true)
     }
   }
 
@@ -96,8 +101,6 @@ final class AppKitSettingsWindowController: NSWindowController, NSWindowDelegate
     sidebarItem.collapseBehavior = .preferResizingSiblingsWithFixedSplitView
     splitViewController.addSplitViewItem(sidebarItem)
     self.sidebarItem = sidebarItem
-
-    detailContainer.view = NSView()
     let detailItem = NSSplitViewItem(viewController: detailContainer)
     detailItem.minimumThickness = 420
     splitViewController.addSplitViewItem(detailItem)
@@ -158,11 +161,14 @@ final class AppKitSettingsWindowController: NSWindowController, NSWindowDelegate
 
   private func select(_ section: SettingsSection) {
     let page = page(for: section)
-    if currentSection != section || detailContainer.view.subviews.isEmpty {
-      for subview in detailContainer.view.subviews { subview.removeFromSuperview() }
+    if page.parent !== detailContainer {
+      if let previous = detailContainer.children.first {
+        previous.view.removeFromSuperview()
+        previous.removeFromParent()
+      }
+      detailContainer.addChild(page)
       let pageView = page.view
       pageView.frame = detailContainer.view.bounds
-      pageView.autoresizingMask = [.width, .height]
       detailContainer.view.addSubview(pageView)
       currentSection = section
       sidebarController.select(section)
@@ -184,6 +190,16 @@ final class AppKitSettingsWindowController: NSWindowController, NSWindowDelegate
     }
     sheetController = nil
     onClose?()
+  }
+}
+
+private final class SettingsDetailContainer: NSViewController {
+  override func loadView() { view = NSView() }
+
+  override func viewDidLayout() {
+    super.viewDidLayout()
+    // The page's preferred column width must not constrain the split view or its window.
+    children.first?.view.frame = view.bounds
   }
 }
 

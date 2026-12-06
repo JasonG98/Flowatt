@@ -84,6 +84,7 @@ final class MenuBarPanel {
           return true
         }
         if event.type != .keyDown && event.window !== self.panel
+          && event.window?.parent !== self.panel
           && event.window !== self.anchor?.window
         {
           self.close()

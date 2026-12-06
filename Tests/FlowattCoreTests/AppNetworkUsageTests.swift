@@ -76,6 +76,17 @@ private let header = ",bytes_in,bytes_out,"
       .isEmpty)
 }
 
+@Test func recycledPIDStartsANewBaselineEvenWhenCountersIncreased() {
+  var tracker = ProcessNetworkTracker()
+  _ = tracker.ingest([.init(pid: 42, name: "old", bytesReceived: 20, bytesSent: 30)], at: 1)
+  let first = tracker.ingest(
+    [.init(pid: 42, name: "new", bytesReceived: 500, bytesSent: 600)], at: 3)
+  #expect(first.isEmpty)
+  let next = tracker.ingest(
+    [.init(pid: 42, name: "new", bytesReceived: 540, bytesSent: 620)], at: 5)
+  #expect(next == [.init(pid: 42, name: "new", download: 20, upload: 10)])
+}
+
 @Test func reducerGroupsProcessesByApplication() {
   let identities: [Int32: AppNetworkIdentity] = [
     1: .init(id: "com.google.Chrome", name: "Google Chrome"),

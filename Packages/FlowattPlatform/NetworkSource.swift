@@ -3,7 +3,13 @@ import FlowattCore
 import Foundation
 import SystemConfiguration
 
-public protocol NetCounterSource: Sendable { func counters() throws -> [InterfaceCounter] }
+public protocol NetCounterSource: Sendable {
+  func counters() throws -> [InterfaceCounter]
+  func names() -> [String: String]
+}
+extension NetCounterSource {
+  public func names() -> [String: String] { [:] }
+}
 public struct NetworkSource: NetCounterSource {
   public init() {}
   public func counters() throws -> [InterfaceCounter] {

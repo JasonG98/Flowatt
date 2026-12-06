@@ -109,15 +109,25 @@ private func content(
 }
 
 @Test @MainActor func menuBarTextColourFollowsAppearance() throws {
-  let dark = try RasterizedImage(
-    MergedStatusImage.make(content(mode: .all, isDark: true)))
-  let light = try RasterizedImage(
-    MergedStatusImage.make(content(mode: .all, isDark: false)))
-  // The two-row text starts after the dots; a pixel inside a glyph must be white/black.
-  let darkPixel = try #require(dark.color(30, 14.5))
-  let lightPixel = try #require(light.color(30, 14.5))
-  #expect(darkPixel.brightnessComponent > 0.6 || darkPixel.alphaComponent < 0.2)
-  #expect(lightPixel.brightnessComponent < 0.6 || lightPixel.alphaComponent < 0.2)
+  for isDark in [false, true] {
+    let raster = try RasterizedImage(MergedStatusImage.make(content(isDark: isDark)))
+    let bitmap = raster.representation
+    let scale = MergedStatusImage.rasterScale
+    let start = Int((MergedStatusImage.dotX + MergedStatusImage.dotDiameter + 1) * scale)
+    let end = Int((MergedStatusImage.dividerX - 1) * scale)
+    for row in [0..<(bitmap.pixelsHigh / 2), (bitmap.pixelsHigh / 2)..<bitmap.pixelsHigh] {
+      var brightness: [CGFloat] = []
+      for y in row {
+        for x in start..<end {
+          if let pixel = bitmap.colorAt(x: x, y: y), pixel.alphaComponent > 0.5 {
+            brightness.append(pixel.brightnessComponent)
+          }
+        }
+      }
+      #expect(!brightness.isEmpty)
+      #expect(brightness.allSatisfy { isDark ? $0 > 0.8 : $0 < 0.2 })
+    }
+  }
 }
 
 @Test @MainActor func enlargedPowerReadingsLeaveSpaceAfterTheIcon() throws {

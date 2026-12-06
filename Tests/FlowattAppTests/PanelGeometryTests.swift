@@ -1,12 +1,9 @@
+import AppKit
 import FlowattCore
 import Foundation
 import Testing
 
 @testable import Flowatt
-
-// Pure geometry and layout helpers backing the AppKit detail panels. Keeping these functions
-// free of AppKit makes the chart mapping, gauge fractions and glass fallback reviewable in
-// unit tests instead of relying on visual inspection only.
 
 private let referenceNow = Date(timeIntervalSinceReferenceDate: 800_000_000)
 
@@ -25,10 +22,25 @@ private func point(
   ]
   let network = PanelChartGeometry.peak(
     points: points, seconds: 60, showsSecondSeries: true, power: false, now: referenceNow)
-  #expect(abs(network.peak - 900) < 0.001)
+  #expect(network.peak == 900)
   let power = PanelChartGeometry.peak(
     points: points, seconds: 60, showsSecondSeries: false, power: true, now: referenceNow)
-  #expect(abs(power.peak - 400) < 0.001)
+  #expect(power.peak == 400)
+}
+
+@Test @MainActor func chartDistinguishesMissingAndMeasuredZeroPeaks() {
+  for power in [false, true] {
+    let chart = HistoryChartView(power: power)
+    #expect(chart.accessibilityValue() as? String == "峰值 —")
+    let zero = point(secondsAgo: 60, first: 0)
+    chart.update(
+      points: [zero], seconds: 60, showsSecondSeries: !power, bits: false, now: referenceNow)
+    #expect(chart.accessibilityValue() as? String == (power ? "峰值 0.0 W" : "峰值 0 B/s"))
+    chart.update(
+      points: [zero], seconds: 60, showsSecondSeries: !power, bits: false,
+      now: referenceNow.addingTimeInterval(1))
+    #expect(chart.accessibilityValue() as? String == "峰值 —")
+  }
 }
 
 @Test @MainActor func chartScaleHasAReadableFloor() {
@@ -44,7 +56,7 @@ private func point(
 
 @Test @MainActor func chartCoordinatesAnchorNewestPointToTheRightEdge() {
   let points = [
-    point(secondsAgo: 60, first: 100),
+    point(secondsAgo: 60, first: 0),
     point(secondsAgo: 30, first: 50),
     point(secondsAgo: 0, first: 100),
   ]
@@ -54,10 +66,7 @@ private func point(
   #expect(coordinates.count == 3)
   #expect(abs(coordinates[0].x - 0) < 0.001)
   #expect(abs(coordinates[2].x - 300) < 0.001)
-  // y = height - 2 - fraction * (height - 6): full scale sits 4 pt from the top.
-  #expect(abs(coordinates[2].y - 4) < 0.001)
-  // 50 % of the scale sits at half of the 94 pt drawing range above the 2 pt baseline.
-  #expect(abs(coordinates[1].y - 51) < 0.001)
+  #expect(coordinates.map(\.y) == [2, 49, 96])
 }
 
 @Test @MainActor func chartCoordinatesClampOutOfRangeValues() {
@@ -69,8 +78,31 @@ private func point(
     points: points, seconds: 60, series: 0, size: CGSize(width: 100, height: 50),
     scale: 100, now: referenceNow)
   // Negative values sit on the baseline, positive overflow clamps to the top edge.
-  #expect(abs(coordinates[0].y - 48) < 0.001)
-  #expect(abs(coordinates[1].y - 4) < 0.001)
+  #expect(coordinates.map(\.y) == [2, 46])
+}
+
+@Test @MainActor func chartRendersZeroAtTheBottomAndFullScaleAtTheTop() throws {
+  let plot = ChartPlotView(frame: NSRect(x: 0, y: 0, width: 100, height: 44))
+  #expect(!plot.isFlipped)
+  let points = [
+    point(secondsAgo: 60, first: 0), point(secondsAgo: 40, first: 0),
+    point(secondsAgo: 20, first: 100, second: 100), point(secondsAgo: 0, first: 100, second: 100),
+  ]
+  for power in [false, true] {
+    _ = plot.update(
+      points: points, seconds: 60, showsSecondSeries: !power, power: power, now: referenceNow)
+    let image = makeStatusImage(size: plot.bounds.size, isTemplate: false, scale: 1) {
+      plot.draw(plot.bounds)
+    }
+    let bitmap = try #require(image.representations.first as? NSBitmapImageRep)
+    for (x, high) in [(15, false), (85, true)] {
+      // Row zero is the top of the bitmap. Only strokes exceed the fill and baseline alpha.
+      let top = (0..<8).contains { (bitmap.colorAt(x: x, y: $0)?.alphaComponent ?? 0) > 0.5 }
+      let bottom = (36..<44).contains { (bitmap.colorAt(x: x, y: $0)?.alphaComponent ?? 0) > 0.5 }
+      #expect(top == high)
+      #expect(bottom == !high)
+    }
+  }
 }
 
 @Test @MainActor func chartCoordinatesOfAnEmptySeriesAreEmpty() {

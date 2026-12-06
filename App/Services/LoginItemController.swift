@@ -4,13 +4,19 @@ import ServiceManagement
 
 protocol LoginItemService: AnyObject {
   var status: SMAppService.Status { get }
+  func readRawStatus() async -> Int
   func register() throws
   func unregister() async throws
   func openSettings()
 }
 
+extension LoginItemService {
+  func readRawStatus() async -> Int { status.rawValue }
+}
+
 final class SystemLoginItemService: LoginItemService {
   var status: SMAppService.Status { SMAppService.mainApp.status }
+  func readRawStatus() async -> Int { await ServiceStatusProbe.loginItemRawStatus() }
   func register() throws { try SMAppService.mainApp.register() }
   func unregister() async throws { try await SMAppService.mainApp.unregister() }
   func openSettings() { SMAppService.openSystemSettingsLoginItems() }
@@ -53,24 +59,27 @@ final class SystemLoginItemService: LoginItemService {
   func setEnabled(_ enabled: Bool) async {
     guard !isBusy else { return }
     isBusy = true
+    defer { isBusy = false }
     error = nil
-    refresh()
-    do {
-      if enabled {
-        if !isRegistered { try service.register() }
-      } else if status != .notRegistered {
-        try await service.unregister()
+    apply(await service.readRawStatus())
+    let needsChange = enabled ? !isRegistered : status != .notRegistered
+    var failure: (any Error)?
+    if needsChange {
+      do {
+        if enabled {
+          try service.register()
+        } else {
+          try await service.unregister()
+        }
+      } catch {
+        failure = error
       }
-      refresh()
-      if enabled && status == .requiresApproval { service.openSettings() }
-    } catch {
-      refresh()
-      if enabled && status == .requiresApproval {
-        service.openSettings()
-      } else {
-        self.error = "开机自启设置未完成：\(error.localizedDescription)"
-      }
+      apply(await service.readRawStatus())
     }
-    isBusy = false
+    if enabled && status == .requiresApproval {
+      service.openSettings()
+    } else if let failure {
+      error = "开机自启设置未完成：\(failure.localizedDescription)"
+    }
   }
 }

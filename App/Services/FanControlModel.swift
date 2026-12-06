@@ -1,11 +1,21 @@
 import FlowattCore
+import FlowattShared
 import Foundation
 import Observation
 import ServiceManagement
+import os
+
+private let fanLogger = Logger(subsystem: FlowattIdentity.app, category: "fan-control")
 
 /// MainActor owns UI intent and tasks; the helper remains the authority on hardware state.
 @Observable final class FanControlModel {
-  private(set) var status = FanControlStatus()
+  private(set) var status = FanControlStatus() {
+    didSet {
+      if oldValue.phase != status.phase {
+        fanLogger.info("Fan phase changed to \(self.status.phase.rawValue, privacy: .public)")
+      }
+    }
+  }
   private(set) var registrationStatus: SMAppService.Status
   private(set) var isBusy = false
   private(set) var waitingForApproval = false
@@ -13,6 +23,9 @@ import ServiceManagement
   let hasCertificate: Bool
   @ObservationIgnored var onChange: (() -> Void)?
   @ObservationIgnored private let helper: any FanHelperClient
+  @ObservationIgnored private let waitForRenewal: @Sendable () async throws -> Void
+  // A launch-time restore probe alone is not evidence that this session forced the fans.
+  @ObservationIgnored private var requiresConfirmedRestore = false
   @ObservationIgnored private var operation: Task<Void, Never>?
   @ObservationIgnored private var generation = 0
   @ObservationIgnored private var pending: (duration: Double, deadline: Double)?
@@ -21,8 +34,14 @@ import ServiceManagement
   private static let helperUnavailableMessage =
     "无法确认系统自动模式：风扇助手已不可用。请重新开启风扇开关以重新授权。"
 
-  init(helper: any FanHelperClient = HelperClient()) {
+  init(
+    helper: any FanHelperClient = HelperClient(),
+    waitForRenewal: @escaping @Sendable () async throws -> Void = {
+      try await Task.sleep(for: .seconds(5))
+    }
+  ) {
     self.helper = helper
+    self.waitForRenewal = waitForRenewal
     hasCertificate = helper.hasCertificate
     registrationStatus = helper.registrationStatus
   }
@@ -161,9 +180,17 @@ import ServiceManagement
 
   /// Requests maximum, then renews the lease every 5 s while the helper keeps it applied.
   private func runMaximum(token: Int, duration: Double) async throws {
-    let initial = try await helper.requestMaximum(duration: duration)
+    let previousRisk = requiresConfirmedRestore
+    requiresConfirmedRestore = true
+    let initial: FanControlStatus
+    do { initial = try await helper.requestMaximum(duration: duration) } catch let error
+      as MaximumRequestNotSent
+    {
+      if isCurrent(token) { requiresConfirmedRestore = previousRisk }
+      throw error
+    }
     guard isCurrent(token) else { return }
-    status = initial
+    accept(initial)
     isBusy = false
     onChange?()
     guard [.enabling, .maximum].contains(initial.phase) else {
@@ -174,16 +201,11 @@ import ServiceManagement
       return
     }
     while [.enabling, .maximum].contains(status.phase) {
-      try await Task.sleep(for: .seconds(5))
+      try await waitForRenewal()
       guard isCurrent(token) else { return }
-      let current = try await helper.status()
-      guard isCurrent(token) else { return }
-      status = current
-      onChange?()
-      guard [.enabling, .maximum].contains(current.phase) else { return }
       let renewed = try await helper.renewMaximum(duration: duration)
       guard isCurrent(token) else { return }
-      status = renewed
+      accept(renewed)
       onChange?()
     }
   }
@@ -217,7 +239,7 @@ import ServiceManagement
       do {
         let restored = try await helper.restore()
         guard isCurrent(token) else { return }
-        status = restored
+        accept(restored)
       } catch {
         guard isCurrent(token) else { return }
         markUnconfirmed(error)
@@ -233,11 +255,12 @@ import ServiceManagement
   /// already be reachable while the app still shows the unconfirmed restore state.
   func checkRecovery() async {
     guard status.phase == .restoring, !isBusy, !waitingForApproval else { return }
+    guard registrationStatus == .enabled || requiresConfirmedRestore else { return }
     let token = generation
     do {
       let recovered = try await helper.status()
       guard isCurrent(token) else { return }
-      status = recovered
+      accept(recovered)
       if !recovered.isForced { error = nil }
       onChange?()
     } catch {
@@ -263,12 +286,23 @@ import ServiceManagement
     operation = Task { [weak self] in
       guard let self, isCurrent(token) else { return }
       do {
-        // HelperClient confirms automatic mode before unregistering the daemon.
-        try await helper.unregister()
+        let result = try await helper.unregister(allowUnreachable: !requiresConfirmedRestore)
         guard isCurrent(token) else { return }
-        status = FanControlStatus()
+        switch result {
+        case .restored(let restored): accept(restored)
+        case .notEnabled: break
+        case .unreachable:
+          status.phase = .restoring
+          status.remainingSeconds = nil
+          status.message = "助手已移除，系统自动模式未经确认。"
+          error = status.message
+        }
       } catch {
         guard isCurrent(token) else { return }
+        if let unconfirmed = error as? UnconfirmedFanRestore {
+          requiresConfirmedRestore = true
+          status = unconfirmed.status
+        }
         markUnconfirmed(error)
       }
       registrationStatus = helper.registrationStatus
@@ -293,12 +327,17 @@ import ServiceManagement
     waitingForApproval = false
   }
   private func isCurrent(_ token: Int) -> Bool { token == generation && !Task.isCancelled }
+  private func accept(_ state: FanControlStatus) {
+    status = state
+    requiresConfirmedRestore = state.isForced
+  }
   private func markUnconfirmed(_ error: any Error) {
+    fanLogger.error("Fan operation failed: \(error.localizedDescription, privacy: .private)")
     self.error = error.localizedDescription
     // Only a possibly-forced fan state warrants the unconfirmed restore UI; a failed request
     // or a failed removal of an idle helper must not claim fans may still be spinning.
     helper.disconnect()
-    guard status.isForced else { return }
+    guard status.isForced || requiresConfirmedRestore else { return }
     status.phase = .restoring
     status.remainingSeconds = nil
     status.message = "连接或恢复未确认，等待助手恢复系统自动"

@@ -3,16 +3,54 @@ import FlowattPlatform
 import FlowattShared
 import Foundation
 import ServiceManagement
+import os
+
+private let helperLogger = Logger(subsystem: FlowattIdentity.app, category: "helper-xpc")
+
+nonisolated enum HelperConnectionError: LocalizedError {
+  case unavailable, timedOut, incompatibleVersion
+
+  var errorDescription: String? {
+    switch self {
+    case .unavailable: "无法连接风扇助手"
+    case .timedOut: "风扇助手响应超时；已停止续租"
+    case .incompatibleVersion: "风扇助手版本不匹配，请移除旧助手并重新授权"
+    }
+  }
+}
+
+nonisolated struct UnconfirmedFanRestore: LocalizedError {
+  let status: FanControlStatus
+  var errorDescription: String? { "尚未确认系统自动模式，助手将继续尝试恢复。" }
+}
+
+nonisolated struct MaximumRequestNotSent: LocalizedError {
+  let cause: any Error
+  var errorDescription: String? { cause.localizedDescription }
+}
+
+enum HelperRemoval {
+  case restored(FanControlStatus)
+  case unreachable, notEnabled
+}
 
 /// XPC and timeout callbacks may race. NSLock guarantees exactly one continuation resume.
 private nonisolated final class ReplyGate: @unchecked Sendable {
   private let lock = NSLock()
   private var continuation: CheckedContinuation<String, any Error>?
+  private var timeout: DispatchWorkItem?
   init(_ continuation: CheckedContinuation<String, any Error>) { self.continuation = continuation }
+  func armTimeout(using schedule: (DispatchWorkItem) -> Void) {
+    let work = DispatchWorkItem { [self] in complete(.failure(HelperConnectionError.timedOut)) }
+    lock.withLock { timeout = work }
+    schedule(work)
+  }
   nonisolated func complete(_ result: Result<String, any Error>) {
     let pending = lock.withLock {
       let value = continuation
       continuation = nil
+      timeout?.cancel()
+      timeout = nil
       return value
     }
     pending?.resume(with: result)
@@ -52,7 +90,7 @@ protocol FanHelperClient: AnyObject {
   var registrationStatus: SMAppService.Status { get }
   var hasCertificate: Bool { get }
   func register() throws
-  func unregister() async throws
+  func unregister(allowUnreachable: Bool) async throws -> HelperRemoval
   func openSettings()
   func requestMaximum(duration: Double) async throws -> FanControlStatus
   func renewMaximum(duration: Double) async throws -> FanControlStatus
@@ -61,9 +99,32 @@ protocol FanHelperClient: AnyObject {
   func disconnect()
 }
 
+protocol HelperRegistrationService {
+  var status: SMAppService.Status { get }
+  func register() throws
+  func unregister() async throws
+}
+
+extension SMAppService: HelperRegistrationService {}
+
 final class HelperClient: FanHelperClient {
-  private var connection: NSXPCConnection?
-  let service = SMAppService.daemon(plistName: FlowattIdentity.daemonPlist)
+  private var cached: (id: UUID, connection: NSXPCConnection)?
+  private let service: any HelperRegistrationService
+  private let makeConnection: () throws -> NSXPCConnection
+  init(
+    service: any HelperRegistrationService = SMAppService.daemon(
+      plistName: FlowattIdentity.daemonPlist),
+    makeConnection: @escaping () throws -> NSXPCConnection = {
+      let requirement = try SigningPolicy.peerRequirement(identifier: FlowattIdentity.helper)
+      let connection = NSXPCConnection(
+        machServiceName: FlowattIdentity.helper, options: .privileged)
+      connection.setCodeSigningRequirement(requirement)
+      return connection
+    }
+  ) {
+    self.service = service
+    self.makeConnection = makeConnection
+  }
   let hasCertificate =
     (try? SigningPolicy.peerRequirement(identifier: FlowattIdentity.helper)) != nil
   var registrationStatus: SMAppService.Status { service.status }
@@ -72,17 +133,32 @@ final class HelperClient: FanHelperClient {
     _ = try SigningPolicy.peerRequirement(identifier: FlowattIdentity.helper)
     if service.status == .notRegistered || service.status == .notFound { try service.register() }
   }
-  func unregister() async throws {
+  func unregister(allowUnreachable: Bool) async throws -> HelperRemoval {
+    var result = HelperRemoval.notEnabled
     if service.status == .enabled {
-      let state = try await restore()
-      guard state.phase == .automatic else { throw HardwareError("尚未确认系统自动模式，助手将继续尝试恢复。") }
+      do {
+        let state = try await restore()
+        guard state.isAutomatic else { throw UnconfirmedFanRestore(status: state) }
+        result = .restored(state)
+      } catch  where allowUnreachable && Self.isUnreachable(error) {
+        helperLogger.notice("Removing an unreachable helper after an idle session")
+        result = .unreachable
+      }
+    } else if !allowUnreachable {
+      throw HardwareError("尚未确认系统自动模式，无法移除助手。")
     }
+    try Task.checkCancellation()
     disconnect()
     try await service.unregister()
+    return result
+  }
+  private static func isUnreachable(_ error: any Error) -> Bool {
+    if error is HelperConnectionError { return true }
+    return (error as? CocoaError)?.isXPCConnectionError == true
   }
   func requestMaximum(duration: Double) async throws -> FanControlStatus {
     // Diagnose an old helper before sending a selector it cannot understand.
-    _ = try await status()
+    do { _ = try await status() } catch { throw MaximumRequestNotSent(cause: error) }
     try Task.checkCancellation()
     return try await maximum(duration: duration, renewing: false)
   }
@@ -100,19 +176,27 @@ final class HelperClient: FanHelperClient {
   }
   func status() async throws -> FanControlStatus { try await request { $0.readStatus(reply: $1) } }
   func disconnect() {
-    connection?.invalidate()
-    connection = nil
+    cached?.connection.invalidate()
+    cached = nil
   }
 
-  private func connect() throws -> NSXPCConnection {
-    if let connection { return connection }
-    let requirement = try SigningPolicy.peerRequirement(identifier: FlowattIdentity.helper)
+  func connect() throws -> NSXPCConnection {
+    if let cached { return cached.connection }
     guard service.status == .enabled else { throw HardwareError("风扇控制助手尚未获得系统批准") }
-    let new = NSXPCConnection(machServiceName: FlowattIdentity.helper, options: .privileged)
+    let new = try makeConnection()
     new.remoteObjectInterface = NSXPCInterface(with: FlowattHelperProtocol.self)
-    new.setCodeSigningRequirement(requirement)
+    let id = UUID()
+    let ended: @Sendable () -> Void = { [weak self] in
+      DispatchQueue.main.async {
+        guard let self, self.cached?.id == id else { return }
+        helperLogger.debug("Discarding an interrupted or invalidated helper connection")
+        self.disconnect()
+      }
+    }
+    new.invalidationHandler = ended
+    new.interruptionHandler = ended
+    cached = (id, new)
     new.resume()
-    connection = new
     return new
   }
   private func request(
@@ -122,13 +206,16 @@ final class HelperClient: FanHelperClient {
     let activeConnection = try connect()
     do {
       let json = try await Self.sendRequest(on: activeConnection, action)
-      let status = try JSONDecoder().decode(FanControlStatus.self, from: Data(json.utf8))
-      guard status.version == 2 || (allowLegacyRestore && status.version == 1) else {
-        throw HardwareError("风扇助手版本不匹配，请移除旧助手并重新授权")
+      let payload = Data(json.utf8)
+      struct Version: Decodable { let version: Int }
+      let version = try JSONDecoder().decode(Version.self, from: payload).version
+      guard version == 2 || (allowLegacyRestore && version == 1) else {
+        throw HelperConnectionError.incompatibleVersion
       }
-      return status
+      return try JSONDecoder().decode(FanControlStatus.self, from: payload)
     } catch {
-      if connection === activeConnection { disconnect() }
+      helperLogger.error("Helper request failed: \(error.localizedDescription, privacy: .private)")
+      if cached?.connection === activeConnection { disconnect() }
       throw error
     }
   }
@@ -136,21 +223,22 @@ final class HelperClient: FanHelperClient {
   /// Performs one request on an already configured connection.
   static func sendRequest(
     on connection: NSXPCConnection,
+    scheduleTimeout: (DispatchWorkItem) -> Void = {
+      DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 3, execute: $0)
+    },
     _ action: (any FlowattHelperProtocol, @escaping @Sendable (String) -> Void) -> Void
   ) async throws -> String {
     try await withCheckedThrowingContinuation { continuation in
       let gate = ReplyGate(continuation)
+      gate.armTimeout(using: scheduleTimeout)
       let proxy =
         connection.remoteObjectProxyWithErrorHandler(gate.errorHandler())
         as? any FlowattHelperProtocol
       guard let proxy else {
-        gate.complete(.failure(HardwareError("无法连接风扇助手")))
+        gate.complete(.failure(HelperConnectionError.unavailable))
         return
       }
       action(proxy) { gate.complete(.success($0)) }
-      DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 3) {
-        gate.complete(.failure(HardwareError("风扇助手响应超时；已停止续租")))
-      }
     }
   }
 }

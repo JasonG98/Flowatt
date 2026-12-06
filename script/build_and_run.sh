@@ -29,11 +29,9 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 cd "$FLOWATT_ROOT"
-# Explicit environment and CLI values take precedence over the saved local setting.
-FLOWATT_ENV_IDENTITY="${FLOWATT_SIGN_IDENTITY:-}"
-if [[ -f Config/Local.env ]]; then source Config/Local.env; fi
-FLOWATT_SIGN_IDENTITY="${FLOWATT_CLI_IDENTITY:-${FLOWATT_ENV_IDENTITY:-${FLOWATT_SIGN_IDENTITY:--}}}"
 source script/signing.sh
+if [[ -f Config/Local.env ]]; then flowatt_load_local_env Config/Local.env; fi
+FLOWATT_SIGN_IDENTITY="${FLOWATT_CLI_IDENTITY:-${FLOWATT_SIGN_IDENTITY:--}}"
 if [[ "$FLOWATT_REQUIRE_CERTIFICATE" == 1 || "$FLOWATT_SIGN_IDENTITY" != - || "$FLOWATT_MODE" == --check-signing ]]; then
   flowatt_read_identities
 fi
@@ -62,7 +60,8 @@ if [[ "$FLOWATT_APP_ONLY" == 1 ]]; then
   codesign --verify --deep --strict -R "=identifier io.flowatt.app and certificate leaf = H\"$FLOWATT_SIGN_IDENTITY\"" "$FLOWATT_APP"
   codesign --verify --strict -R "=identifier io.flowatt.helper and certificate leaf = H\"$FLOWATT_SIGN_IDENTITY\"" "$FLOWATT_APP/Contents/Library/HelperTools/FlowattHelper"
 elif launchctl print system/io.flowatt.helper >/dev/null 2>&1; then
-  echo "完整重建前请先在 Flowatt 设置中移除助手。仅修改 App 界面时可使用 --app-only。" >&2
+  echo "检测到已注册的风扇助手，完整重建已停止。请打开注册它的 Flowatt，在“设置 → 功率与风扇”点击“移除风扇控制助手”。移除成功后退出 App，再重试构建。" >&2
+  echo "若无法连接助手，请检查原签名 App 是否仍在注册位置，并在“系统设置 → 通用 → 登录项与扩展”检查后台权限。仅修改 App 界面可用 --app-only。" >&2
   exit 1
 fi
 
@@ -90,6 +89,8 @@ FLOWATT_STAGE="$FLOWATT_ROOT/dist/Flowatt-staging.app"
 mkdir -p dist
 rm -rf "$FLOWATT_STAGE"
 if [[ "$FLOWATT_APP_ONLY" == 1 ]]; then
+  FLOWATT_BACKUP="$(mktemp -d "$FLOWATT_ROOT/dist/.app-update.XXXXXX")"
+  trap 'rm -rf "$FLOWATT_BACKUP" "$FLOWATT_STAGE"' EXIT
   ditto "$FLOWATT_APP" "$FLOWATT_STAGE"
   cp "$FLOWATT_BIN/Flowatt" "$FLOWATT_STAGE/Contents/MacOS/Flowatt"
   if [[ "$FLOWATT_CONFIGURATION" == release ]]; then
@@ -118,13 +119,12 @@ if [[ "$FLOWATT_APP_ONLY" == 1 ]]; then
   diff -rq "$FLOWATT_APP/Contents/Library" "$FLOWATT_STAGE/Contents/Library"
   # Keep the registered bundle directory and helper inode intact. Roll back both
   # changed files if the resulting bundle fails verification or the update exits early.
-  FLOWATT_BACKUP="$(mktemp -d "$FLOWATT_ROOT/dist/.app-update.XXXXXX")"
   cp -p "$FLOWATT_APP/Contents/MacOS/Flowatt" "$FLOWATT_BACKUP/Flowatt"
   cp -p "$FLOWATT_APP/Contents/_CodeSignature/CodeResources" "$FLOWATT_BACKUP/CodeResources"
   flowatt_rollback_app() {
     cp -p "$FLOWATT_BACKUP/Flowatt" "$FLOWATT_APP/Contents/MacOS/Flowatt"
     cp -p "$FLOWATT_BACKUP/CodeResources" "$FLOWATT_APP/Contents/_CodeSignature/CodeResources"
-    rm -rf "$FLOWATT_BACKUP"
+    rm -rf "$FLOWATT_BACKUP" "$FLOWATT_STAGE"
   }
   trap flowatt_rollback_app EXIT
   mv -f "$FLOWATT_STAGE/Contents/MacOS/Flowatt" "$FLOWATT_APP/Contents/MacOS/Flowatt"
@@ -147,7 +147,13 @@ if [[ "$FLOWATT_MODE" == --verify ]]; then
   for ((FLOWATT_WAIT=0; FLOWATT_WAIT<20; FLOWATT_WAIT++)); do
     for FLOWATT_PID in $(pgrep -x Flowatt || true); do
       if [[ "$(ps -p "$FLOWATT_PID" -o comm=)" == "$FLOWATT_APP/Contents/MacOS/Flowatt" ]]; then
-        echo "Flowatt is running (pid $FLOWATT_PID)"; exit 0
+        for ((FLOWATT_CHECK=0; FLOWATT_CHECK<4; FLOWATT_CHECK++)); do
+          sleep 0.25
+          if ! kill -0 "$FLOWATT_PID" 2>/dev/null; then
+            echo "Flowatt exited during startup (pid $FLOWATT_PID)" >&2; exit 1
+          fi
+        done
+        echo "Flowatt stayed running for one second (pid $FLOWATT_PID)"; exit 0
       fi
     done
     sleep 0.25

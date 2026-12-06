@@ -31,8 +31,7 @@ enum AppUsageState {
 ///
 /// The system has no public per-process network counter API, so each sample runs
 /// `nettop` once (one-shot logging mode) and diffs the cumulative counters in
-/// `ProcessNetworkTracker`. Counters are read on a detached task; identity resolution is cached
-/// per pid, so the main actor only handles the small model update and newly seen processes.
+/// `ProcessNetworkTracker`. Identity resolution is cached while a process owns a socket.
 /// Nothing is persisted and no network request is made.
 @MainActor
 final class AppNetworkUsageModel {
@@ -41,12 +40,14 @@ final class AppNetworkUsageModel {
     let name: String
     let identity: AppNetworkIdentity
     let app: NSRunningApplication?
+    var lastActive: ContinuousClock.Instant
   }
 
   private(set) var rows: [AppUsageRow] = []
   var onUpdate: (() -> Void)?
   var onStateChange: ((AppUsageState) -> Void)?
 
+  private let snapshot: () async -> [ProcessNetworkSample]?
   private var task: Task<Void, Never>?
   private var tracker = ProcessNetworkTracker()
   private var resolutions: [Int32: Resolution] = [:]
@@ -54,23 +55,27 @@ final class AppNetworkUsageModel {
   private var icons: [String: NSImage] = [:]
 
   private static let sampleInterval: Duration = .seconds(2)
+  private static let identityIdleLifetime: Duration = .seconds(10)
   /// Back off when nettop cannot run (missing tool, sandbox, …) instead of retrying every 2 s.
   private static let unavailableInterval: Duration = .seconds(30)
 
+  init(
+    snapshot: @escaping () async -> [ProcessNetworkSample]? = {
+      await ProcessNetworkSource.snapshot()
+    }
+  ) {
+    self.snapshot = snapshot
+  }
+
   func start() {
     guard task == nil else { return }
-    tracker.reset()
-    resolutions.removeAll()
-    icons.removeAll()
-    rows = []
+    clearSamples()
     onStateChange?(.loading)
     onUpdate?()
     task = Task { [weak self] in
       guard let self else { return }
       while !Task.isCancelled {
-        let samples = await Task.detached(priority: .utility) {
-          ProcessNetworkSource.snapshot()
-        }.value
+        let samples = await snapshot()
         guard !Task.isCancelled else { return }
         self.ingest(samples)
         let interval = samples == nil ? Self.unavailableInterval : Self.sampleInterval
@@ -83,16 +88,22 @@ final class AppNetworkUsageModel {
     guard let task else { return }
     task.cancel()
     self.task = nil
+    clearSamples()
+    onUpdate?()
+  }
+
+  private func clearSamples() {
     tracker.reset()
     resolutions.removeAll()
     icons.removeAll()
     rows = []
-    onUpdate?()
   }
 
   private func ingest(_ samples: [ProcessNetworkSample]?) {
     guard let samples else {
-      if rows.isEmpty { onStateChange?(.unavailable) }
+      clearSamples()
+      onStateChange?(.unavailable)
+      onUpdate?()
       return
     }
     let hadBaseline = tracker.hasBaseline
@@ -104,15 +115,19 @@ final class AppNetworkUsageModel {
   }
 
   private func makeRows(_ rates: [ProcessNetworkRate]) -> [AppUsageRow] {
-    // Idle socket owners are dropped by the reducer anyway; resolving them is the expensive part.
+    let now = ContinuousClock.now
+    let cutoff = now - Self.identityIdleLifetime
     let active = rates.filter { $0.download > 0 || $0.upload > 0 }
-    let activePids = Set(active.map(\.pid))
-    resolutions = resolutions.filter { activePids.contains($0.key) }
+    let sampledPIDs = Set(rates.map(\.pid))
+    resolutions = resolutions.filter {
+      sampledPIDs.contains($0.key) && $0.value.lastActive >= cutoff
+    }
 
     var identities: [Int32: AppNetworkIdentity] = [:]
     var apps: [String: NSRunningApplication] = [:]
     for rate in active {
-      let resolution = resolveIdentity(for: rate)
+      let resolution = resolveIdentity(for: rate, now: now)
+      resolutions[rate.pid] = resolution
       identities[rate.pid] = resolution.identity
       if apps[resolution.identity.id] == nil { apps[resolution.identity.id] = resolution.app }
     }
@@ -137,28 +152,29 @@ final class AppNetworkUsageModel {
 
   /// Walks the parent chain until a process with a running application is found, so helpers
   /// (Chrome Helper, Codex Service, …) are grouped under their host app.
-  private func resolveIdentity(for rate: ProcessNetworkRate) -> Resolution {
-    if let cached = resolutions[rate.pid], cached.name == rate.name { return cached }
+  private func resolveIdentity(for rate: ProcessNetworkRate, now: ContinuousClock.Instant)
+    -> Resolution
+  {
+    if var cached = resolutions[rate.pid], cached.name == rate.name {
+      cached.lastActive = now
+      return cached
+    }
     var pid = rate.pid
     for _ in 0..<6 {
       if let app = NSRunningApplication(processIdentifier: pid),
         let name = app.localizedName, !name.isEmpty
       {
-        let resolution = Resolution(
+        return Resolution(
           name: rate.name,
           identity: AppNetworkIdentity(id: app.bundleIdentifier ?? "app-\(pid)", name: name),
-          app: app)
-        resolutions[rate.pid] = resolution
-        return resolution
+          app: app, lastActive: now)
       }
       let parent = ProcessParentResolver.parentPID(of: pid)
       guard parent > 1, parent != pid else { break }
       pid = parent
     }
-    let resolution = Resolution(
+    return Resolution(
       name: rate.name, identity: AppNetworkIdentity(id: "pid-\(rate.pid)", name: rate.name),
-      app: nil)
-    resolutions[rate.pid] = resolution
-    return resolution
+      app: nil, lastActive: now)
   }
 }

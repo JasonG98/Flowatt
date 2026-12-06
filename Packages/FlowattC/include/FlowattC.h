@@ -25,7 +25,8 @@ void fw_net_free(FWNetCounter *counters);
 int32_t fw_parent_pid(int32_t pid);
 
 // Installs a process-lifetime IOKit power observer on the main run loop.
-// Callback is invoked for sleep/wake; the power-change acknowledgement is internal.
-typedef void (*FWPowerCallback)(void *context);
+// A nonzero port carries a sleep acknowledgement. Wake has no acknowledgement.
+typedef void (*FWPowerCallback)(void *context, uint32_t port, intptr_t notification_id);
 int fw_observe_power(FWPowerCallback callback, void *context);
+void fw_allow_power_change(uint32_t port, intptr_t notification_id);
 #endif

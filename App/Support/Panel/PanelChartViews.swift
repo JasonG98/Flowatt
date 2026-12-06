@@ -38,7 +38,7 @@ final class LegendSwatchView: NSView {
 
 enum PanelChartGeometry {
   struct Peak: Equatable {
-    let peak: Double
+    let peak: Double?
     let scale: Double
   }
 
@@ -51,8 +51,8 @@ enum PanelChartGeometry {
     now: Date = .now
   ) -> Peak {
     let recent = recent(points: points, seconds: seconds, now: now)
-    let peak = recent.map { max($0.first, showsSecondSeries ? $0.second : 0) }.max() ?? 0
-    return Peak(peak: peak, scale: max(peak, power ? 1 : 100))
+    let peak = recent.lazy.map { showsSecondSeries ? max($0.first, $0.second) : $0.first }.max()
+    return Peak(peak: peak, scale: max(peak ?? 0, power ? 1 : 100))
   }
 
   /// Maps one series to view coordinates. `series == 0` is download/primary, `1` is upload.
@@ -69,7 +69,7 @@ enum PanelChartGeometry {
       let raw = series == 0 ? point.first : point.second
       let safeScale = max(scale, .leastNonzeroMagnitude)
       let yFraction = min(1, max(0, raw / safeScale))
-      let y = size.height - 2 - yFraction * (size.height - 6)
+      let y = 2 + yFraction * (size.height - 6)
       return NSPoint(x: x, y: y)
     }
   }
@@ -80,20 +80,23 @@ final class ChartPlotView: AppearanceAwareView {
   private var seconds: Double = 60
   private var showsSecondSeries = false
   private var isPower = false
-
+  private var now = Date.now
   private var scale: Double = 1
 
   func update(
-    points: [HistoryPoint], seconds: Double, showsSecondSeries: Bool, power: Bool
-  ) {
+    points: [HistoryPoint], seconds: Double, showsSecondSeries: Bool, power: Bool, now: Date
+  ) -> PanelChartGeometry.Peak {
     self.points = points
     self.seconds = seconds
     self.showsSecondSeries = showsSecondSeries
     self.isPower = power
+    self.now = now
     let snapshot = PanelChartGeometry.peak(
-      points: points, seconds: seconds, showsSecondSeries: showsSecondSeries, power: power)
+      points: points, seconds: seconds, showsSecondSeries: showsSecondSeries, power: power, now: now
+    )
     scale = snapshot.scale
     needsDisplay = true
+    return snapshot
   }
 
   override func draw(_ dirtyRect: NSRect) {
@@ -113,7 +116,7 @@ final class ChartPlotView: AppearanceAwareView {
         series == 0
         ? (isPower ? PanelPalette.energy : PanelPalette.download) : PanelPalette.upload
       let coordinates = PanelChartGeometry.coordinates(
-        points: points, seconds: seconds, series: series, size: bounds.size, scale: scale)
+        points: points, seconds: seconds, series: series, size: bounds.size, scale: scale, now: now)
       guard let first = coordinates.first, let last = coordinates.last else { continue }
       let line = NSBezierPath()
       line.lineWidth = 1.5
@@ -194,16 +197,17 @@ final class HistoryChartView: NSView {
 
   required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-  func update(points: [HistoryPoint], seconds: Double, showsSecondSeries: Bool, bits: Bool) {
-    plot.update(
-      points: points, seconds: seconds, showsSecondSeries: showsSecondSeries, power: power)
-
+  func update(
+    points: [HistoryPoint], seconds: Double, showsSecondSeries: Bool, bits: Bool, now: Date = .now
+  ) {
+    let snapshot = plot.update(
+      points: points, seconds: seconds, showsSecondSeries: showsSecondSeries, power: power, now: now
+    )
     buildLegendIfNeeded(showsSecondSeries: showsSecondSeries)
-    let snapshot = PanelChartGeometry.peak(
-      points: points, seconds: seconds, showsSecondSeries: showsSecondSeries, power: power)
-    peakLabel.stringValue =
-      "峰值 "
-      + (power ? DisplayFormat.watts(snapshot.peak) : DisplayFormat.rate(snapshot.peak, bits: bits))
+    let peakText = snapshot.peak.map {
+      power ? DisplayFormat.watts($0) : DisplayFormat.rate($0, bits: bits)
+    }
+    peakLabel.stringValue = "峰值 \(peakText ?? "—")"
     setAccessibilityLabel(power ? "最近五分钟功率曲线" : "最近六十秒网速曲线，实线为下载，虚线为上传")
     setAccessibilityValue(peakLabel.stringValue)
   }

@@ -60,7 +60,10 @@ import Testing
   var state = FanControlStatus()
   var settingsOpened = 0
   func register() throws { registrationStatus = registrationResult }
-  func unregister() async throws { registrationStatus = .notRegistered }
+  func unregister(allowUnreachable: Bool) async throws -> HelperRemoval {
+    registrationStatus = .notRegistered
+    return .notEnabled
+  }
   func openSettings() { settingsOpened += 1 }
   func requestMaximum(duration: Double) async throws -> FanControlStatus {
     maximumRequests.append(duration)

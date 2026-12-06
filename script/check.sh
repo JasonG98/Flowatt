@@ -6,8 +6,9 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # warnings but still exits 0, so the check would be a no-op (review P3-9).
 swift format lint --strict --recursive App Packages Helper Tools Tests Package.swift
 
-bash -n script/build_and_run.sh script/check.sh script/signing.sh script/tests/signing.sh
+bash -n script/build_and_run.sh script/check.sh script/check_invariants.sh script/signing.sh script/tests/signing.sh
 plutil -lint Config/Info.plist Config/io.flowatt.helper.plist
+bash script/check_invariants.sh
 bash script/tests/signing.sh
 
 # Whitespace gate. `git diff --check` alone only covers unstaged changes, so staged and

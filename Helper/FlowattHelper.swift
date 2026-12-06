@@ -89,25 +89,39 @@ final class HelperListener: NSObject, NSXPCListenerDelegate, @unchecked Sendable
     }
     do {
       let requirement = try SigningPolicy.peerRequirement(identifier: FlowattIdentity.app)
-      let hardware = FanSMCHardware()
-      // Recover a previous helper crash before accepting any requests.
-      try hardware.restoreAutomatic()
-      let controller = FanController(hardware: hardware)
+      let controller = FanController(
+        hardware: FanSMCHardware(),
+        nextWatchdogTick: {
+          try? await Task.sleep(for: .seconds(1), tolerance: .milliseconds(100))
+          return ProcessInfo.processInfo.systemUptime
+        },
+        phaseChanged: { state in
+          if state.phase == .failed || state.phase == .restoring {
+            logger.error(
+              "Fan control \(state.phase.rawValue, privacy: .public): \(state.message, privacy: .private)"
+            )
+          } else {
+            logger.info("Fan control \(state.phase.rawValue, privacy: .public)")
+          }
+        })
       let delegate = HelperListener(controller: controller)
-      try PowerEvents.install {
+      try PowerEvents.install { acknowledge in
         // Revoke session lifetimes before enqueuing restoration, so delayed RPCs cannot re-enable after wake.
         delegate.invalidateConnections()
-        Task { _ = await controller.restoreAutomatic() }
+        Task {
+          let state = await controller.restoreIfActive()
+          // Leave the bounded sleep deadline available for watchdog retries after a failed restore.
+          if state.phase != .restoring { acknowledge() }
+        }
       }
       let listener = NSXPCListener(machServiceName: FlowattIdentity.helper)
       listener.setConnectionCodeSigningRequirement(requirement)
       listener.delegate = delegate
 
-      let watchdog = Task {
-        while !Task.isCancelled {
-          _ = await controller.tick(now: ProcessInfo.processInfo.systemUptime)
-          try? await Task.sleep(for: .seconds(1), tolerance: .milliseconds(100))
-        }
+      Task {
+        _ = await controller.restoreAutomatic()
+        listener.resume()
+        logger.info("Helper ready with certificate-pinned client authentication")
       }
       let signals = [SIGTERM, SIGINT].map { signalNumber -> DispatchSourceSignal in
         signal(signalNumber, SIG_IGN)
@@ -118,21 +132,20 @@ final class HelperListener: NSObject, NSXPCListenerDelegate, @unchecked Sendable
           Task {
             for _ in 0..<5 {
               let state = await controller.restoreAutomatic()
-              if state.phase == .automatic { exit(0) }
+              // A clean stop leaves the service available on demand.
+              if state.isAutomatic { exit(0) }
               try? await Task.sleep(for: .milliseconds(200))
             }
             logger.fault("Automatic fan mode was not confirmed before helper termination")
-            exit(1)  // launchd restarts and retries restoration at startup.
+            exit(1)  // Ask launchd to retry unconfirmed restoration while the job is loaded.
           }
         }
         source.resume()
         return source
       }
-      listener.resume()
-      logger.info("Helper ready with certificate-pinned client authentication")
-      withExtendedLifetime((delegate, signals, watchdog)) { CFRunLoopRun() }
+      withExtendedLifetime((listener, delegate, signals)) { CFRunLoopRun() }
     } catch {
-      logger.error("Helper refused startup: \(error.localizedDescription, privacy: .public)")
+      logger.error("Helper refused startup: \(error.localizedDescription, privacy: .private)")
       exit(1)
     }
   }

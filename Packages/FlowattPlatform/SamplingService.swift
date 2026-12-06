@@ -25,7 +25,7 @@ public actor SamplingService {
     let selected = interface.isEmpty ? all : all.filter { $0.name == interface }
     return rates.sample(selected, at: ProcessInfo.processInfo.systemUptime)
   }
-  public func interfaceNames() -> [String: String] { NetworkSource().names() }
+  public func interfaceNames() -> [String: String] { network.names() }
   public func powerSample(details: Bool) -> PowerSample {
     var sample = PowerSample()
     let direct = read("PSTR", range: 0.01...500)
@@ -47,15 +47,9 @@ public actor SamplingService {
       direct != nil ? "SMC · PSTR" : (power.watts != nil ? "根据电源与电池功率估算" : "此机型暂未提供可用功耗数据")
     if details {
       sample.detailsLoaded = true
-      sample.fanCount = read("FNum", range: 0...10).map(Int.init)
-      for id in 0..<(sample.fanCount ?? 0) {
-        guard let current = read("F\(id)Ac", range: 0...20000),
-          let minimum = read("F\(id)Mn", range: 0...20000),
-          let maximum = read("F\(id)Mx", range: 1...20000)
-        else { continue }
-        let mode = (read("F\(id)md", range: 0...3) ?? read("F\(id)Md", range: 0...3)).map(Int.init)
-        sample.fans.append(
-          FanSample(id: id, current: current, minimum: minimum, maximum: maximum, mode: mode))
+      sample.fanCount = try? smc.fanCount()
+      if let count = sample.fanCount {
+        sample.fans = (0..<count).compactMap { try? smc.fanSample(id: $0) }
       }
       sample.temperature =
         ["Tp0P", "Tp01", "TC0P"].lazy.compactMap { self.read($0, range: 1...120) }.first

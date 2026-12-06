@@ -92,7 +92,7 @@ public struct ProcessNetworkTracker: Sendable {
     if let previousTime, time > previousTime, time - previousTime <= 10 {
       let elapsed = time - previousTime
       for sample in samples {
-        guard let old = previous[sample.pid],
+        guard let old = previous[sample.pid], old.name == sample.name,
           let receivedBytes = RateCalculator.delta(sample.bytesReceived, from: old.bytesReceived),
           let sentBytes = RateCalculator.delta(sample.bytesSent, from: old.bytesSent)
         else { continue }

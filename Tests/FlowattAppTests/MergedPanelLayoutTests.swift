@@ -20,6 +20,25 @@ import Testing
   #expect(size.height < 850)
 }
 
+@Test @MainActor func statusBadgeReresolvesItsDotAndBackgroundOnAppearanceChange() throws {
+  let badge = StatusBadgeView()
+  badge.appearance = NSAppearance(named: .aqua)
+  badge.update(text: "已连接", color: PanelPalette.stateOK)
+  let row = try #require(descendants(of: NSStackView.self, in: badge).first)
+  let dot = try #require(row.arrangedSubviews.first?.layer)
+  let lightDot = try #require(dot.backgroundColor)
+  let lightBackground = try #require(badge.layer?.backgroundColor)
+
+  badge.appearance = NSAppearance(named: .darkAqua)
+  badge.viewDidChangeEffectiveAppearance()
+  badge.performWithResolvedColors {
+    #expect(dot.backgroundColor == PanelPalette.stateOK.cgColor)
+    #expect(badge.layer?.backgroundColor == NSColor.labelColor.withAlphaComponent(0.06).cgColor)
+  }
+  #expect(dot.backgroundColor != lightDot)
+  #expect(badge.layer?.backgroundColor != lightBackground)
+}
+
 @Test @MainActor func panelBackdropKeepsContentInsetWithoutShrinkingTheGlassHost() throws {
   for style: PanelBackdropStyle in [.glass, .opaque] {
     let root = PanelRootView(backdropStyle: style)

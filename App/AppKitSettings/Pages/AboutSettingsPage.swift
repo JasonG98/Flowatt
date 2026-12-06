@@ -42,7 +42,7 @@ final class AboutSettingsPage: SettingsPageController {
     addRow(
       SettingsUI.button("许可证与致谢", target: self, action: #selector(openNotices)),
       to: links)
-    if repositoryURL != nil {
+    if Self.repositoryURL() != nil {
       addRow(linkButton("开源仓库", action: #selector(openRepository)), to: links)
     }
     addRow(linkButton("Stats 项目", action: #selector(openStats)), to: links)
@@ -53,9 +53,12 @@ final class AboutSettingsPage: SettingsPageController {
     view = scaffold.view
   }
 
-  private var repositoryURL: URL? {
-    guard let address = Bundle.main.object(forInfoDictionaryKey: "FlowattRepositoryURL") as? String,
-      let url = URL(string: address), url.scheme == "https"
+  static func repositoryURL(
+    from address: String? = Bundle.main.object(forInfoDictionaryKey: "FlowattRepositoryURL")
+      as? String
+  ) -> URL? {
+    guard let address, let url = URL(string: address), url.scheme == "https",
+      let host = url.host, !host.isEmpty
     else { return nil }
     return url
   }
@@ -71,7 +74,7 @@ final class AboutSettingsPage: SettingsPageController {
   }
 
   @objc private func openRepository() {
-    guard let url = repositoryURL else { return }
+    guard let url = Self.repositoryURL() else { return }
     NSWorkspace.shared.open(url)
   }
 

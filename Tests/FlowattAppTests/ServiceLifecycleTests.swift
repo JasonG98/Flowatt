@@ -38,28 +38,39 @@ import Testing
   var holdRestore = false
   var failRestore = false
   var maximumResult: FanControlStatus?
+  var maximumError: (any Error)?
   var statusError: (any Error)?
   var unregisterError: (any Error)?
+  var removalPermissions: [Bool] = []
+  var removalResult = HelperRemoval.restored(FanControlStatus())
+  var renewalResult: FanControlStatus?
+  var renewals: [Double] = []
+  var statusReads = 0
   var maximumReply: CheckedContinuation<FanControlStatus, any Error>?
   var restoreReply: CheckedContinuation<FanControlStatus, any Error>?
   func register() throws {
     registrations += 1
     registrationStatus = registrationResult
   }
-  func unregister() async throws {
+  func unregister(allowUnreachable: Bool) async throws -> HelperRemoval {
+    removalPermissions.append(allowUnreachable)
     if let unregisterError { throw unregisterError }
-    _ = try await restore()
     registrationStatus = .notRegistered
+    return removalResult
   }
   func openSettings() { settingsOpened += 1 }
   func requestMaximum(duration: Double) async throws -> FanControlStatus {
     maximumRequests.append(duration)
+    if let maximumError { throw maximumError }
     if holdMaximum { return try await withCheckedThrowingContinuation { maximumReply = $0 } }
     if let maximumResult { return maximumResult }
     state.phase = .enabling
     return state
   }
-  func renewMaximum(duration: Double) async throws -> FanControlStatus { state }
+  func renewMaximum(duration: Double) async throws -> FanControlStatus {
+    renewals.append(duration)
+    return renewalResult ?? state
+  }
   func restore() async throws -> FanControlStatus {
     restores += 1
     if failRestore { throw CocoaError(.fileReadUnknown) }
@@ -68,6 +79,7 @@ import Testing
     return state
   }
   func status() async throws -> FanControlStatus {
+    statusReads += 1
     if let statusError { throw statusError }
     return state
   }
@@ -363,4 +375,84 @@ import Testing
   #expect(fan.status.phase == .automatic)
   #expect(fan.error != nil)
   #expect(!fan.isOn)
+}
+
+@Test @MainActor func renewalAppliesTheSingleRPCResultAndStopsOnLeaseExpiry() async {
+  let helper = FakeHelper()
+  helper.renewalResult = FanControlStatus()
+  let fan = FanControlModel(helper: helper, waitForRenewal: {})
+  fan.setEnabled(true, duration: 1800)
+  await eventually { !helper.renewals.isEmpty && fan.status.isAutomatic }
+  #expect(helper.maximumRequests == [1800])
+  #expect(helper.renewals == [1800])
+  #expect(helper.statusReads == 0)
+  #expect(!fan.isOn)
+}
+
+@Test @MainActor func unreachableLaunchProbeAllowsIdleRemovalWithoutClaimingRecovery() async {
+  let helper = FakeHelper()
+  helper.failRestore = true
+  helper.removalResult = .unreachable
+  let fan = FanControlModel(helper: helper)
+  fan.stop()
+  await eventually { !fan.isBusy }
+  #expect(fan.status.phase == .restoring)
+  fan.removeHelper()
+  await eventually { !fan.isBusy }
+  #expect(helper.removalPermissions == [true])
+  #expect(fan.registrationStatus == .notRegistered)
+  #expect(!fan.status.isAutomatic)
+  #expect(!fan.isOn)
+  #expect(fan.error?.contains("未经确认") == true)
+  await fan.checkRecovery()
+  #expect(helper.statusReads == 0)
+}
+
+@Test @MainActor func incompatiblePreflightNeverSentMaximumAndAllowsIdleRemoval() async {
+  let helper = FakeHelper()
+  helper.maximumError = MaximumRequestNotSent(cause: HelperConnectionError.incompatibleVersion)
+  helper.removalResult = .unreachable
+  let fan = FanControlModel(helper: helper)
+  fan.setEnabled(true, duration: 900)
+  await eventually { !fan.isBusy }
+  #expect(fan.error == HelperConnectionError.incompatibleVersion.localizedDescription)
+  fan.removeHelper()
+  await eventually { !fan.isBusy }
+  #expect(helper.removalPermissions == [true])
+  #expect(fan.registrationStatus == .notRegistered)
+  #expect(!fan.status.isAutomatic)
+}
+
+@Test @MainActor func forcedSessionContinuesToRequireVerifiedRemovalAfterDisconnection() async {
+  let helper = FakeHelper()
+  var forced = FanControlStatus()
+  forced.phase = .maximum
+  helper.maximumResult = forced
+  let fan = FanControlModel(helper: helper)
+  fan.setEnabled(true, duration: 900)
+  await eventually { fan.status.phase == .maximum }
+  helper.unregisterError = HelperConnectionError.unavailable
+  fan.removeHelper()
+  await eventually { !fan.isBusy }
+  #expect(fan.status.phase == .restoring)
+  fan.removeHelper()
+  await eventually { !fan.isBusy }
+  #expect(helper.removalPermissions == [false, false])
+  #expect(fan.registrationStatus == .enabled)
+}
+
+@Test @MainActor func helperReportedUnconfirmedRecoveryDisablesIdleEscapeOnRetry() async {
+  let helper = FakeHelper()
+  var restoring = FanControlStatus()
+  restoring.phase = .restoring
+  helper.unregisterError = UnconfirmedFanRestore(status: restoring)
+  let fan = FanControlModel(helper: helper)
+  fan.removeHelper()
+  await eventually { !fan.isBusy }
+  #expect(fan.status.phase == .restoring)
+  helper.unregisterError = HelperConnectionError.incompatibleVersion
+  fan.removeHelper()
+  await eventually { !fan.isBusy }
+  #expect(helper.removalPermissions == [true, false])
+  #expect(fan.registrationStatus == .enabled)
 }

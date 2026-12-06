@@ -17,8 +17,8 @@
 - 功率显示 SMC 整机值，缺测时使用有依据的估算；详情包括电池、DC IN、适配器、健康度、风扇和 5 分钟曲线。
 - 菜单栏功率区在合并项右侧采用闪电图标 + `16W`：数值 14 pt 常规字重、单位 11 pt 并保持同一基线；强制散热时图标换为风扇。最多两位数字，超出显示 `99+W`。悬停提示及详情保留一位小数。
 - 详情面板合并为一块 560 pt 宽的双栏面板：左网络、右功率，按内容展开、无滚动区域；底部仅“设置 / 退出”横排右对齐，“关于”可从设置侧栏或右键菜单打开。网络列包含带宽前三、双色曲线和累计流量，功率列包含电源卡片、电池健康与双列风扇转速，开关行横跨整宽。
-- 原生液态玻璃界面：一屏一色——网络用青 / 石墨，功率用琥珀，状态色只用于连接、充电和告警；小字标签回到墨色。功率大字读数与 52 pt 电量环、上传/下载双色曲线、中性风扇刻度；设置与关于沿用同一套玻璃材质与字体层级。
-- 设置与关于共用一个原生分栏窗口，通过左侧“通用 / 网络 / 功率与风扇 / 关于”导航切换。侧栏收放保持窗口尺寸，可使用 Ctrl-Cmd-S 切换。各页统一 24 点边距、分组和行高，内容随窗口展开、最大宽度 540 点；控件右对齐，只有内容溢出时显示滚动条。设置立即生效；“通用”页可选择单一菜单栏项显示的内容。再次打开 App 会显示设置。
+- 合并面板使用原生液态玻璃材质。网络用青 / 石墨，功率用琥珀，状态色只用于连接、充电和告警，小字标签使用墨色。面板展示功率大字读数、52 pt 电量环、上传/下载双色曲线和中性色风扇刻度。
+- 设置与关于共用一个原生 AppKit 分栏窗口，侧栏使用 `NSVisualEffectView`，各页使用系统字体。通过左侧“通用 / 网络 / 功率与风扇 / 关于”导航切换。侧栏收放保持窗口尺寸，可使用 Ctrl-Cmd-S 切换。各页统一 24 点边距、分组和行高，内容随窗口展开、最大宽度 540 点；控件右对齐，只有内容溢出时显示滚动条。设置立即生效；“通用”页可选择单一菜单栏项显示的内容。再次打开 App 会显示设置。
 - App 激活时，Cmd-1 打开合并面板，Cmd-2 打开“功率与风扇”设置页，Esc 关闭面板，Cmd-, 打开设置。
 - 风扇只有系统自动和最大转速，默认 15 分钟恢复自动，可选 30/60 分钟或不限。全速状态不保存到下次启动。
 - 通用设置的“开机自启”显示真实系统状态；等待批准时提供系统设置入口，也可关闭开关取消注册。返回 App、打开面板或设置窗口、注册/注销后立即同步状态；空闲时每 60 秒兜底刷新一次，等待批准、恢复未确认或全速散热期间每 5 秒检查一次。
@@ -37,7 +37,7 @@
 ```sh
 ./script/check.sh                     # 格式/空白、单元测试、plist、脚本语法
 ./script/build_and_run.sh run         # 默认模式：构建并启动（等同于直接运行脚本）
-./script/build_and_run.sh --verify    # 构建并确认应用进程
+./script/build_and_run.sh --verify    # 构建并启动，确认同一应用进程持续运行 1 秒
 ./script/build_and_run.sh --build-only
 ./script/build_and_run.sh --release   # 优化构建，只打包，不发布
 ./script/build_and_run.sh --check-signing  # 只检查签名身份，不构建、不安装助手
@@ -48,7 +48,7 @@ swift run flowatt-probe               # 只读硬件诊断，不需 sudo
 open Package.swift                   # 用 Xcode 打开
 ```
 
-`./script/check.sh` 执行 Swift Testing、签名身份 fixture、`swift format lint --strict` 与空白检查。
+`./script/check.sh` 执行 Swift Testing、签名身份与本地配置 fixture、`swift format lint --strict` 与空白检查。
 
 Swift Package 管理 App、Helper、只读 probe 和 Core/Shared/Platform 模块；不需要生成 xcodeproj。所有系统采样在专用 actor 执行，Core 可以独立测试。探针只输出功耗、电池统计、网卡名称及指定 SMC key，不输出序列号、MAC 或 SSID。
 
@@ -60,13 +60,13 @@ Swift Package 管理 App、Helper、只读 probe 和 Core/Shared/Platform 模块
 
 1. 在 Xcode → Settings → Apple Accounts 中登录账号，选中团队，在 Manage Certificates → ＋ 中创建 Apple Development 证书；已有有效开发证书或 Developer ID Application 身份可直接使用。可通过 `./script/build_and_run.sh --check-signing` 检查。这个命令只读取身份，不创建证书、不修改信任设置，也不安装助手。
 2. 在源码目录运行 `./script/build_and_run.sh --fan-control --build-only`。未配置身份时，如果只有一个有效的 Apple Development / Developer ID Application 身份会自动选择；多个身份时按输出提示加 `--sign-identity SHA-1`；没有身份时会在退出现有 App 或构建之前停止并解释原因。此模式不会回退到临时签名。
-3. 如需固定身份，可自行创建或编辑 `Config/Local.env` 中的 `FLOWATT_SIGN_IDENTITY`，保留原文件其他设置；也可一直使用命令行参数。优先级为 `--sign-identity` > 显式环境变量 > Local.env > 默认临时签名。脚本不写入 Local.env，先签 helper 再签 App，开启 Hardened Runtime。双方从自身证书生成“预期 bundle ID + 相同叶证书”的 XPC 签名约束，拒绝无证书控制。
+3. 如需保存本地配置，可在 `Config/Local.env` 中用 `KEY=value` 设置 `FLOWATT_SIGN_IDENTITY` 和 `FLOWATT_REPOSITORY_URL`。值可用单引号或双引号包住，脚本按字面读取。两个设置均以显式环境变量优先，`--sign-identity` 优先于签名身份环境变量。脚本不写入 Local.env，先签 helper 再签 App，开启 Hardened Runtime。双方从自身证书生成“预期 bundle ID + 相同叶证书”的 XPC 签名约束，拒绝无证书控制。
 4. 将 App 放到固定位置再启动，在设置的“功率与风扇”或功率面板开启“最大风扇转速”，并在「系统设置 → 通用 → 登录项与扩展」批准后台助手。批准后返回 Flowatt，当前请求会继续；等待期间关闭开关可取消。Flowatt 使用 `SMAppService.daemon`，不配置 sudoers，不以 root 启动主程序。
 5. 验证最大/自动、正常退出、App 被强制终止、睡眠唤醒和租约失效，每次都确认实际转速。任何恢复失败都应停止写入测试；不要仅凭 UI 开关判断。
 
 默认不带 `--fan-control` 且未配置身份时仍为监控构建。自动选择仅涵盖上述两种 Apple 身份；可显式指定其他有效代码签名身份，但本地自签名证书是否被 SMAppService 接受仍需实机验证，不由构建成功推断。主程序和助手使用同一 Apple 签名身份的建议见 [Apple 技术说明](https://developer.apple.com/forums/thread/799910)，证书管理步骤见 [Xcode 文档](https://help.apple.com/xcode/mac/current/en.lproj/dev154b28f09.html)。
 
-Helper 只暴露“请求最大、恢复自动、查询状态”，不接受任意转速或 SMC key。租约 15 秒、每 5 秒续租，选择“不限”也保留租约。恢复失败会继续重试并显示未确认；SIGKILL 无法被捕获，launchd 将重新启动 helper 并尝试恢复自动。SMC 是未公开硬件接口，系统升级或机型差异可能导致只读降级。
+Helper 只暴露“请求最大、恢复自动、查询状态”，不接受任意转速或 SMC key。全速租约为 15 秒，App 每 5 秒续租，选择“不限”也保留租约。看门狗在租约到期时恢复自动，恢复失败会继续重试，界面显示未确认。空闲且处于自动模式时，看门狗无需读写风扇。已注册并获准运行的助手异常退出（例如收到 SIGKILL）后，launchd 会重新启动它。助手在接受请求前先尝试恢复自动。SMC 是未公开硬件接口，系统升级或机型差异可能导致只读降级。
 
 当前助手协议为 v2：“请求最大”区分首次请求和续租，过期或失败后的延迟续租不会重新开启风扇。升级已安装的旧助手时，先移除助手再重新构建、授权，避免协议不匹配。
 
@@ -74,6 +74,6 @@ Helper 只暴露“请求最大、恢复自动、查询状态”，不接受任�
 
 ## 移除
 
-先在 Flowatt 设置里关闭开机自启、点击“移除风扇控制助手”，确认恢复自动后退出 App，再删除 App。无需手工操作 `/Library/LaunchDaemons`。偏好保存在 `io.flowatt.app` 的 UserDefaults 中，不保存监控历史。
+先在 Flowatt 设置里关闭开机自启，再到“功率与风扇”点击“移除风扇控制助手”。移除已启用的助手前，App 会先请求恢复自动。若无法连接助手，请确认原签名 App 位于注册时的位置，并在“系统设置 → 通用 → 登录项与扩展”检查 Flowatt 的后台运行权限，然后重新打开 App 重试。确认恢复自动并成功移除后，再退出并删除 App。无需手工操作 `/Library/LaunchDaemons`。偏好保存在 `io.flowatt.app` 的 UserDefaults 中，不保存监控历史。
 
 MIT License。SMC 接口参考了 Stats，版权和许可证见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。Flowatt 仓库地址尚未指定；可通过 `FLOWATT_REPOSITORY_URL` 配置关于页的真实链接。

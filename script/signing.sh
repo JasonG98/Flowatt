@@ -1,6 +1,32 @@
 #!/bin/bash
 # Shared by the build entry point and fixture tests. Does not change any keychain or config.
 
+flowatt_load_local_env() {
+  local assignment='^[[:space:]]*(FLOWATT_SIGN_IDENTITY|FLOWATT_REPOSITORY_URL)[[:space:]]*=(.*)$'
+  local single_quoted="^[[:space:]]*'([^']*)'[[:space:]]*(#.*)?$"
+  local double_quoted='^[[:space:]]*"([^"]*)"[[:space:]]*(#.*)?$'
+  local line key value file_identity='' file_repository_url=''
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    [[ $line =~ $assignment ]] || continue
+    key="${BASH_REMATCH[1]}"
+    value="${BASH_REMATCH[2]}"
+    if [[ $value =~ $single_quoted || $value =~ $double_quoted ]]; then
+      value="${BASH_REMATCH[1]}"
+    else
+      value="${value%%[[:space:]]#*}"
+      value="${value#"${value%%[![:space:]]*}"}"
+      value="${value%"${value##*[![:space:]]}"}"
+    fi
+    case "$key" in
+      FLOWATT_SIGN_IDENTITY) file_identity="$value" ;;
+      FLOWATT_REPOSITORY_URL) file_repository_url="$value" ;;
+    esac
+  done < "$1"
+  # An explicitly empty environment value also overrides the file.
+  FLOWATT_SIGN_IDENTITY="${FLOWATT_SIGN_IDENTITY-$file_identity}"
+  FLOWATT_REPOSITORY_URL="${FLOWATT_REPOSITORY_URL-$file_repository_url}"
+}
+
 flowatt_read_identities() {
   local output
   if ! output="$(security find-identity -v -p codesigning 2>&1)"; then
