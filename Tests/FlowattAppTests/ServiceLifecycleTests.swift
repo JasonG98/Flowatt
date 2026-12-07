@@ -441,6 +441,15 @@ import Testing
   #expect(fan.registrationStatus == .enabled)
 }
 
+@Test @MainActor func relaunchScriptWaitsForExitThenOpensBundle() {
+  let script = FanControlModel.relaunchScript
+  // The old PID must be gone before the new instance starts, or the helper's dynamic
+  // signature check sees disk != running and rejects every XPC connection (-67034).
+  #expect(script.contains("kill -0 \"$2\""))
+  #expect(script.range(of: "kill -0")!.lowerBound < script.range(of: "/usr/bin/open")!.lowerBound)
+  #expect(script.contains("/usr/bin/open -a \"$1\""))
+}
+
 @Test @MainActor func helperReportedUnconfirmedRecoveryDisablesIdleEscapeOnRetry() async {
   let helper = FakeHelper()
   var restoring = FanControlStatus()

@@ -80,7 +80,7 @@ private let fanLogger = Logger(subsystem: FlowattIdentity.app, category: "fan-co
     do {
       // Signing blocks on openssl and codesign; keep the main thread free so the sheet repaints.
       try await Task.detached { try LocalAppSigner.signInstalledApp() }.value
-      try await relaunch()
+      try relaunch()
     } catch {
       isSigning = false
       self.error = error.localizedDescription
@@ -88,15 +88,29 @@ private let fanLogger = Logger(subsystem: FlowattIdentity.app, category: "fan-co
     }
   }
 
-  /// Only quits once the new instance actually launched, so a failed reopen leaves the
-  /// signed app visible instead of silently exiting.
-  private func relaunch() async throws {
-    let configuration = NSWorkspace.OpenConfiguration()
-    configuration.createsNewApplicationInstance = true
-    _ = try await NSWorkspace.shared.openApplication(
-      at: Bundle.main.bundleURL, configuration: configuration)
+  /// Signing rewrites the running binary, so the process must restart to load the new code.
+  /// `LSMultipleInstancesProhibited` forbids a second instance while this one lives, and a
+  /// new instance started before this one exits fails the helper's dynamic signature check
+  /// (disk no longer matches the old process). A detached shell waits for this PID to
+  /// disappear, then opens the freshly signed bundle.
+  private func relaunch() throws {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/bin/sh")
+    process.arguments = [
+      "-c", Self.relaunchScript, "flowatt-relaunch",
+      Bundle.main.bundleURL.path, String(ProcessInfo.processInfo.processIdentifier),
+    ]
+    try process.run()
     NSApp.terminate(nil)
   }
+
+  /// Runs after this process exits: waits for PID `$2` to disappear, then opens bundle `$1`.
+  /// Arguments arrive via `$1`/`$2` so a path with spaces or quotes cannot alter the script.
+  nonisolated static let relaunchScript = """
+    while kill -0 "$2" 2>/dev/null; do sleep 0.2; done
+    sleep 0.5
+    /usr/bin/open -a "$1"
+    """
 
   func refresh(now: Double = ProcessInfo.processInfo.systemUptime) {
     applyRegistrationStatus(helper.registrationStatus, now: now)
