@@ -1,0 +1,70 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to build (e.g. 0.1.0)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    # Package.swift needs Swift 6.4 / macOS 27; the xcode-27 image ships Xcode 27.1.
+    runs-on: xcode-27
+    env:
+      FLOWATT_VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Normalize version
+        run: |
+          version="${FLOWATT_VERSION#v}"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Tag must be v主.次.修订 (got $FLOWATT_VERSION)" >&2
+            exit 1
+          fi
+          echo "FLOWATT_VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Check
+        run: ./script/check.sh
+
+      - name: Build and package
+        run: ./script/release.sh "$FLOWATT_VERSION"
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$FLOWATT_VERSION"
+          gh release create "$tag" "dist/release/Flowatt-$FLOWATT_VERSION.zip" \
+            --title "$tag" --generate-notes \
+            || gh release upload "$tag" "dist/release/Flowatt-$FLOWATT_VERSION.zip" --clobber
+
+      - name: Update tap
+        env:
+          TAP_TOKEN: ${{ secrets.TAP_TOKEN }}
+          TAP_REPOSITORY: JasonG98/homebrew-tap
+        run: |
+          if [[ -z "${TAP_TOKEN:-}" ]]; then
+            echo "::warning::TAP_TOKEN secret is not set; Casks/flowatt.rb was not pushed to $TAP_REPOSITORY."
+            exit 0
+          fi
+          work="$(mktemp -d)"
+          git clone --depth 1 "https://x-access-token:$TAP_TOKEN@github.com/$TAP_REPOSITORY.git" "$work/tap"
+          mkdir -p "$work/tap/Casks"
+          cp Casks/flowatt.rb "$work/tap/Casks/flowatt.rb"
+          cd "$work/tap"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/flowatt.rb
+          if git diff --cached --quiet; then
+            echo "Tap cask already up to date."
+          else
+            git commit -m "flowatt $FLOWATT_VERSION"
+            git push
+          fi

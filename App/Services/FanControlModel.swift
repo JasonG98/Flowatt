@@ -1,3 +1,4 @@
+import AppKit
 import FlowattCore
 import FlowattShared
 import Foundation
@@ -20,7 +21,8 @@ private let fanLogger = Logger(subsystem: FlowattIdentity.app, category: "fan-co
   private(set) var isBusy = false
   private(set) var waitingForApproval = false
   private(set) var error: String?
-  let hasCertificate: Bool
+  var hasCertificate: Bool { helper.hasCertificate }
+  private var isSigning = false
   @ObservationIgnored var onChange: (() -> Void)?
   @ObservationIgnored private let helper: any FanHelperClient
   @ObservationIgnored private let waitForRenewal: @Sendable () async throws -> Void
@@ -42,7 +44,6 @@ private let fanLogger = Logger(subsystem: FlowattIdentity.app, category: "fan-co
   ) {
     self.helper = helper
     self.waitForRenewal = waitForRenewal
-    hasCertificate = helper.hasCertificate
     registrationStatus = helper.registrationStatus
   }
 
@@ -68,6 +69,34 @@ private let fanLogger = Logger(subsystem: FlowattIdentity.app, category: "fan-co
   }
 
   func openSettings() { helper.openSettings() }
+
+  /// Re-signs the installed bundle with a local self-signed identity, then relaunches so the
+  /// running process reports the new certificate. The helper can only register after this.
+  func signLocallyAndRelaunch() async {
+    guard !isSigning else { return }
+    isSigning = true
+    error = nil
+    onChange?()
+    do {
+      // Signing blocks on openssl and codesign; keep the main thread free so the sheet repaints.
+      try await Task.detached { try LocalAppSigner.signInstalledApp() }.value
+      try await relaunch()
+    } catch {
+      isSigning = false
+      self.error = error.localizedDescription
+      onChange?()
+    }
+  }
+
+  /// Only quits once the new instance actually launched, so a failed reopen leaves the
+  /// signed app visible instead of silently exiting.
+  private func relaunch() async throws {
+    let configuration = NSWorkspace.OpenConfiguration()
+    configuration.createsNewApplicationInstance = true
+    _ = try await NSWorkspace.shared.openApplication(
+      at: Bundle.main.bundleURL, configuration: configuration)
+    NSApp.terminate(nil)
+  }
 
   func refresh(now: Double = ProcessInfo.processInfo.systemUptime) {
     applyRegistrationStatus(helper.registrationStatus, now: now)

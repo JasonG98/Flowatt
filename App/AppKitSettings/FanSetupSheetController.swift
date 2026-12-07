@@ -11,9 +11,8 @@ final class FanSetupSheetWindow: NSWindow {
 final class FanSetupSheetController: NSWindowController {
   private let control: FanControlModel
   private weak var appWindow: NSWindow?
-  private let buildCommand = "./script/build_and_run.sh --fan-control --build-only"
-  private let copyButton = NSButton(title: "复制构建命令", target: nil, action: nil)
-  private let errorLabel = NSTextField(wrappingLabelWithString: "")
+  private let signButton = NSButton(title: "启用风扇控制…", target: nil, action: nil)
+  private let signError = NSTextField(wrappingLabelWithString: "")
   var onDismiss: (() -> Void)?
 
   init(control: FanControlModel, parent: NSWindow) {
@@ -56,12 +55,11 @@ final class FanSetupSheetController: NSWindowController {
     let document = FlippedDocumentView()
     let scroll = SettingsUI.scrollView(document: document)
     document.addSubview(steps)
+    // A short sheet still fills the clip view, so the page never floats above empty scroll space.
+    document.heightAnchor.constraint(
+      greaterThanOrEqualTo: scroll.contentView.heightAnchor
+    ).isActive = true
     content.addSubview(scroll)
-
-    errorLabel.font = .systemFont(ofSize: 12)
-    errorLabel.textColor = .secondaryLabelColor
-    errorLabel.isHidden = true
-    errorLabel.translatesAutoresizingMaskIntoConstraints = false
 
     let footerNote = SettingsUI.caption("准备期间，网速与功率监控可照常使用。")
     let completeButton = SettingsUI.button("完成", target: self, action: #selector(closeSheetAction))
@@ -80,7 +78,6 @@ final class FanSetupSheetController: NSWindowController {
     let footerSeparator = SettingsUI.separator()
     footerSeparator.translatesAutoresizingMaskIntoConstraints = false
     content.addSubview(footerSeparator)
-    content.addSubview(errorLabel)
 
     NSLayoutConstraint.activate([
       header.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 24),
@@ -94,11 +91,7 @@ final class FanSetupSheetController: NSWindowController {
       scroll.leadingAnchor.constraint(equalTo: content.leadingAnchor),
       scroll.trailingAnchor.constraint(equalTo: content.trailingAnchor),
       scroll.topAnchor.constraint(equalTo: headerSeparator.bottomAnchor),
-      scroll.bottomAnchor.constraint(equalTo: errorLabel.topAnchor, constant: -8),
-
-      errorLabel.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 24),
-      errorLabel.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -24),
-      errorLabel.bottomAnchor.constraint(equalTo: footerSeparator.topAnchor, constant: -10),
+      scroll.bottomAnchor.constraint(equalTo: footerSeparator.topAnchor, constant: -8),
 
       footerSeparator.leadingAnchor.constraint(equalTo: content.leadingAnchor),
       footerSeparator.trailingAnchor.constraint(equalTo: content.trailingAnchor),
@@ -117,13 +110,17 @@ final class FanSetupSheetController: NSWindowController {
   }
 
   private func makeStepsView() -> NSStackView {
-    copyButton.setAccessibilityLabel("复制构建命令")
-    copyButton.bezelStyle = .rounded
-    copyButton.controlSize = .small
-    copyButton.target = self
-    copyButton.action = #selector(copyCommand)
+    signButton.setAccessibilityLabel("启用风扇控制")
+    signButton.bezelStyle = .rounded
+    signButton.controlSize = .small
+    signButton.target = self
+    signButton.action = #selector(signLocally)
+    signError.font = .systemFont(ofSize: 11)
+    signError.textColor = .systemRed
+    signError.isHidden = true
+    signError.setAccessibilityLabel("签名失败原因")
     let steps = makeVStack(spacing: 22)
-    addRow(stepOne(copyButton: copyButton), to: steps)
+    addRow(stepOne(), to: steps)
     addRow(stepTwo(), to: steps)
     addRow(stepThree(), to: steps)
     for step in steps.arrangedSubviews {
@@ -132,27 +129,21 @@ final class FanSetupSheetController: NSWindowController {
     return steps
   }
 
-  private func stepOne(copyButton: NSButton) -> NSView {
+  private func stepOne() -> NSView {
     var views: [NSView] = []
     if control.hasCertificate {
-      views.append(SettingsUI.note("当前应用已有证书签名。"))
+      views.append(SettingsUI.note("当前应用已有本地证书签名。"))
     } else {
       views.append(
         SettingsUI.note(
-          "打开 Xcode 的 Settings → Apple Accounts，登录账号。在 Manage Certificates 中点 ＋，创建 Apple Development 证书。"
-        ))
-      views.append(SettingsUI.button("打开 Xcode", target: self, action: #selector(openXcode)))
+          "点击下方按钮，Flowatt 会在本机创建一张自签名证书（仅此 Mac 有效，不能分发或公证），并用它签名自己，然后自动重启。"))
+      views.append(SettingsUI.note("不需要 Apple 开发者账号或 Xcode。私钥只保存在这台 Mac 的钥匙串中。"))
+      views.append(signButton)
+      views.append(signError)
       views.append(
-        SettingsUI.note("然后在 Flowatt 源码目录运行下方命令。只有一个合适的证书时会自动选择；多个证书时会提示你选择。"))
-      let command = NSTextField(labelWithString: buildCommand)
-      command.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
-      command.isSelectable = true
-      command.setAccessibilityLabel("构建命令")
-      views.append(command)
-      views.append(copyButton)
-      views.append(SettingsUI.caption("构建后打开 dist/Flowatt.app，并将它保留在固定位置。"))
+        SettingsUI.caption("应用需位于你拥有写权限的位置；Homebrew 安装的 /Applications/Flowatt.app 满足该条件。"))
     }
-    return step(number: 1, title: "准备签名版本", complete: control.hasCertificate, content: views)
+    return step(number: 1, title: "启用本地签名", complete: control.hasCertificate, content: views)
   }
 
   private func stepTwo() -> NSView {
@@ -202,7 +193,7 @@ final class FanSetupSheetController: NSWindowController {
     addFill(heading, to: column)
     for view in content {
       if let text = view as? NSTextField {
-        text.textColor = .secondaryLabelColor
+        if text !== signError { text.textColor = .secondaryLabelColor }
         text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         addFill(text, to: column)
       } else {
@@ -227,36 +218,22 @@ final class FanSetupSheetController: NSWindowController {
     return row
   }
 
-  @objc private func copyCommand() {
-    NSPasteboard.general.clearContents()
-    _ = NSPasteboard.general.setString(buildCommand, forType: .string)
-    copyButton.title = "已复制构建命令"
-    copyButton.setAccessibilityLabel("已复制构建命令")
+  @objc private func signLocally() {
+    signButton.isEnabled = false
+    signButton.title = "正在签名…"
+    signError.stringValue = ""
+    signError.isHidden = true
+    Task {
+      await control.signLocallyAndRelaunch()
+      // Reached only on failure: success relaunches the app and ends this process.
+      signError.stringValue = control.error ?? ""
+      signError.isHidden = signError.stringValue.isEmpty
+      signButton.title = "启用风扇控制…"
+      signButton.isEnabled = true
+    }
   }
 
   @objc private func openHelperSettings() { control.openSettings() }
 
   @objc private func closeSheetAction() { closeSheet() }
-
-  @objc private func openXcode() {
-    errorLabel.isHidden = true
-    guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.dt.Xcode")
-    else {
-      showError("未找到 Xcode，请安装后按上方步骤准备证书。")
-      return
-    }
-    Task {
-      do {
-        _ = try await NSWorkspace.shared.openApplication(
-          at: url, configuration: NSWorkspace.OpenConfiguration())
-      } catch {
-        self.showError("无法打开 Xcode：\(error.localizedDescription)")
-      }
-    }
-  }
-
-  private func showError(_ message: String) {
-    errorLabel.stringValue = message
-    errorLabel.isHidden = false
-  }
 }

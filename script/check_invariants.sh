@@ -119,11 +119,11 @@ fi
 if [[ -n "$(git ls-files Config/Local.env 2>/dev/null || true)" ]]; then
   fail "Config/Local.env must never be tracked in git"
 fi
-local_env_writes="$(grep -rnE '(>|>>|tee|touch|sed[[:space:]]+-i).*Local\.env' script/build_and_run.sh script/signing.sh || true)"
+local_env_writes="$(grep -rnE '(>|>>|tee|touch|sed[[:space:]]+-i).*Local\.env' script/*.sh | grep -v '^script/check_invariants\.sh:' || true)"
 if [[ -n "$local_env_writes" ]]; then
   fail "Build scripts must never modify Config/Local.env: $local_env_writes"
 fi
-priv_script_hits="$(grep -rnE '(^|[[:space:];|&])sudo\b|sudoers|(^|[[:space:]"'"'"'])/Library/LaunchDaemons' script/build_and_run.sh script/signing.sh script/check.sh | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' || true)"
+priv_script_hits="$(grep -rnE '(^|[[:space:];|&])sudo\b|sudoers|(^|[[:space:]"'"'"'])/Library/LaunchDaemons' script/*.sh | grep -v '^script/check_invariants\.sh:' | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' || true)"
 if [[ -n "$priv_script_hits" ]]; then
   fail "Scripts must not use sudo, edit sudoers, or touch /Library/LaunchDaemons: $priv_script_hits"
 fi

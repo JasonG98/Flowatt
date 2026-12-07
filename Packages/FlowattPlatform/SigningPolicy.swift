@@ -27,7 +27,7 @@ public enum SigningPolicy {
       let certificates = info[kSecCodeInfoCertificates as String] as? [SecCertificate],
       let certificate = certificates.first
     else {
-      throw HardwareError("当前为临时签名构建。风扇控制需要使用代码签名证书重新构建。")
+      throw HardwareError("当前为临时签名构建。风扇控制需要使用本地自签名证书重新构建。")
     }
     let hash = Insecure.SHA1.hash(data: SecCertificateCopyData(certificate) as Data).map {
       String(format: "%02x", $0)

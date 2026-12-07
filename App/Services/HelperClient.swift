@@ -125,8 +125,10 @@ final class HelperClient: FanHelperClient {
     self.service = service
     self.makeConnection = makeConnection
   }
-  let hasCertificate =
+  /// Read lazily: the app re-signs and relaunches itself, so a cached value would be stale.
+  var hasCertificate: Bool {
     (try? SigningPolicy.peerRequirement(identifier: FlowattIdentity.helper)) != nil
+  }
   var registrationStatus: SMAppService.Status { service.status }
   func openSettings() { SMAppService.openSystemSettingsLoginItems() }
   func register() throws {
