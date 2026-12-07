@@ -98,4 +98,6 @@ brew install --cask JasonG98/tap/flowatt
 
 先在 Flowatt 设置里关闭开机自启，再到“功率与风扇”点击“移除风扇控制助手”。移除已启用的助手前，App 会先请求恢复自动。若无法连接助手，请确认原签名 App 位于注册时的位置，并在“系统设置 → 通用 → 登录项与扩展”检查 Flowatt 的后台运行权限，然后重新打开 App 重试。确认恢复自动并成功移除后，再退出并删除 App。无需手工操作 `/Library/LaunchDaemons`。偏好保存在 `io.flowatt.app` 的 UserDefaults 中，不保存监控历史。
 
+开发过程中清理本地残留用 `./script/clean.sh`：删除 `dist/`、App 偏好、测试残留和签名缓存，并注销 `/Applications` 之外遗留的 Flowatt 注册（开发副本曾让 Launchpad 显示占位图标），保留 `Config/Local.env` 引用的开发签名钥匙串。助手仍注册或 Flowatt 正在运行时脚本会拒绝执行，需先在 App 内移除助手。加 `--all` 同时删除 App 内一键签名创建的 `flowatt-signing.keychain-db` 与 `io.flowatt.signing` 密码条目。
+
 MIT License。SMC 接口参考了 Stats，版权和许可证见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
